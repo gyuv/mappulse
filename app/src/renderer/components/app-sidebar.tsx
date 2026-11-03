@@ -1,20 +1,16 @@
 import {
   ClipboardList,
   LayoutDashboard,
-  LogOut,
   Map as MapIcon,
-  MapPin,
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
   Zap,
 } from "lucide-react";
 import { useState } from "react";
-import { LicenseBadge } from "@/components/license-badge";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { useLicense } from "@/hooks/use-license";
 import type { View } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
@@ -32,11 +28,6 @@ interface AppSidebarProps {
 
 export function AppSidebar({ active, onNavigate }: AppSidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
-  const { logout } = useLicense();
-
-  const handleLogout = async () => {
-    if (window.confirm("Logout?")) await logout();
-  };
 
   return (
     <aside
@@ -86,31 +77,8 @@ export function AppSidebar({ active, onNavigate }: AppSidebarProps) {
       {/* Footer */}
       <div className="space-y-2 px-2 pb-3">
         <Separator />
-        {!collapsed && (
-          <div className="flex items-center justify-between px-1">
-            <LicenseBadge />
-            <ThemeToggle />
-          </div>
-        )}
-        {collapsed && (
-          <div className="flex justify-center">
-            <ThemeToggle />
-          </div>
-        )}
-        <div className={cn("flex items-center", collapsed && "justify-center")}>
-          <Button
-            variant="ghost"
-            size={collapsed ? "icon" : "sm"}
-            onClick={handleLogout}
-            className={cn(
-              "text-muted-foreground hover:text-destructive",
-              !collapsed && "w-full justify-start gap-3 px-2.5"
-            )}
-            title="Logout"
-          >
-            <LogOut className="h-4 w-4" />
-            {!collapsed && <span>Logout</span>}
-          </Button>
+        <div className={cn("flex", collapsed ? "justify-center" : "justify-end px-1")}>
+          <ThemeToggle />
         </div>
         <div className={cn("flex", collapsed && "justify-center")}>
           <Button

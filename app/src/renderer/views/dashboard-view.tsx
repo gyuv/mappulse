@@ -11,7 +11,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useJobs } from "@/hooks/use-jobs";
-import { useLicense } from "@/hooks/use-license";
 import { api } from "@/lib/wails";
 import type { View } from "@/lib/navigation";
 import { relativeTime } from "@/lib/utils";
@@ -44,7 +43,6 @@ function StatCard({
 
 export function DashboardView({ onNavigate }: { onNavigate: (view: View) => void }) {
   const { data: jobs, isLoading } = useJobs(true);
-  const { state } = useLicense();
   const [playwrightMissing, setPlaywrightMissing] = useState(false);
 
   useEffect(() => {
@@ -59,8 +57,6 @@ export function DashboardView({ onNavigate }: { onNavigate: (view: View) => void
   const running = jobs?.filter((j) => j.status === "running" || j.status === "pending").length ?? 0;
   const recent = (jobs ?? []).slice(0, 5);
 
-  const email = state.status === "authenticated" ? state.license.email : "";
-
   return (
     <div className="h-full overflow-auto">
       <div className="mx-auto max-w-4xl px-6 py-6">
@@ -69,7 +65,7 @@ export function DashboardView({ onNavigate }: { onNavigate: (view: View) => void
           <div>
             <h1 className="text-xl font-bold tracking-tight">Dashboard</h1>
             <p className="mt-0.5 text-sm text-muted-foreground">
-              {email ? `Signed in as ${email}` : "Welcome back"}
+              Welcome back
             </p>
           </div>
           <Button onClick={() => onNavigate("map")}>

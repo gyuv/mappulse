@@ -4,14 +4,12 @@ import os from "os";
 import path from "path";
 import { execFile } from "child_process";
 import { promisify } from "util";
-import { BUILD_SUPABASE_URL, BUILD_SUPABASE_ANON_KEY } from "./build-config";
-import { LicenseManager } from "./license/manager";
 import { ScraperEngine } from "./scraper/engine";
 import { applyStrategy, isStrategy } from "./scraper/strategy";
 import { SelectorTelemetry } from "./scraper/telemetry";
 import { JobStore } from "./store/jobs";
 import { ReviewStore } from "./store/reviews";
-import { ScrapeStartSchema, LoginSchema, JobIdSchema, parseDuration } from "./schemas";
+import { ScrapeStartSchema, JobIdSchema, parseDuration } from "./schemas";
 import { moduleLogger } from "./logger";
 import { checkForUpdateManual, quitAndInstall, setUpdateStatusCallback } from "./updater";
 
@@ -25,12 +23,10 @@ const DB_PATH = path.join(DATA_DIR, "jobs.db");
 const TELEMETRY_DB_PATH = path.join(DATA_DIR, "telemetry.db");
 const REVIEWS_DB_PATH = path.join(DATA_DIR, "reviews.db");
 
-let licenseMgr: LicenseManager | null = null;
 let jobStore: JobStore | null = null;
 let telemetry: SelectorTelemetry | null = null;
 let reviewStore: ReviewStore | null = null;
 let engine: ScraperEngine | null = null;
-let licensed = false;
 
 function ensureDirs(): void {
   fs.mkdirSync(DATA_FOLDER, { recursive: true });
@@ -62,87 +58,9 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
     reviewStore
   );
 
-  // Resolve Supabase config: runtime env vars override build-time embedded values.
-  const sbUrl = process.env.GMAPS_SUPABASE_URL || BUILD_SUPABASE_URL;
-  const sbKey = process.env.GMAPS_SUPABASE_ANON_KEY || BUILD_SUPABASE_ANON_KEY;
-
-  if (sbUrl && sbKey) {
-    licenseMgr = new LicenseManager({
-      supabaseUrl: sbUrl,
-      anonKey: sbKey,
-      cacheDir: DATA_DIR,
-      gracePeriodMs: 7 * 24 * 60 * 60 * 1000,
-    });
-    licensed = licenseMgr.isLicensed();
-  }
-
-  // ─── License ────────────────────────────────────────────────────────────────
-
-  ipcMain.handle("license:login", async (_e, email: string, password: string) => {
-    if (!licenseMgr) return { valid: false, error: "License system not configured" };
-    const parsed = LoginSchema.safeParse({ email, password });
-    if (!parsed.success) return { valid: false, error: parsed.error.issues[0]?.message || "Invalid input" };
-    try {
-      const state = await licenseMgr.login(parsed.data.email, parsed.data.password);
-      licensed = true;
-      const daysLeft = Math.floor((state.expiresAt.getTime() - Date.now()) / (24 * 60 * 60 * 1000));
-      log.info(`License login success: ${state.email}`);
-      return {
-        valid: true,
-        email: state.email,
-        plan: state.plan,
-        expires_at: state.expiresAt.toISOString().split("T")[0],
-        days_left: daysLeft,
-      };
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Login failed";
-      log.warn(`License login failed: ${msg}`);
-      return { valid: false, error: msg };
-    }
-  });
-
-  ipcMain.handle("license:check", async () => {
-    if (!licenseMgr) return { valid: false, error: "License system not configured" };
-    try {
-      const state = await licenseMgr.validate();
-      licensed = state.valid;
-      const daysLeft = Math.floor((state.expiresAt.getTime() - Date.now()) / (24 * 60 * 60 * 1000));
-      return {
-        valid: state.valid,
-        email: state.email,
-        plan: state.plan,
-        expires_at: state.expiresAt.toISOString().split("T")[0],
-        days_left: daysLeft,
-      };
-    } catch (err: unknown) {
-      licensed = false;
-      const msg = err instanceof Error ? err.message : "Validation failed";
-      return { valid: false, error: msg };
-    }
-  });
-
-  ipcMain.handle("license:status", () => {
-    if (!licenseMgr) return { valid: false };
-    const state = licenseMgr.getCachedState();
-    const daysLeft = Math.max(0, Math.floor((state.expiresAt.getTime() - Date.now()) / (24 * 60 * 60 * 1000)));
-    return {
-      valid: state.valid && state.expiresAt.getTime() > Date.now(),
-      email: state.email,
-      plan: state.plan,
-      expires_at: state.expiresAt.toISOString().split("T")[0],
-      days_left: daysLeft,
-    };
-  });
-
-  ipcMain.handle("license:logout", () => {
-    licensed = false;
-    if (licenseMgr) licenseMgr.logout();
-  });
-
   // ─── Scraping ───────────────────────────────────────────────────────────────
 
   ipcMain.handle("scrape:start", async (_e, req) => {
-    if (!licensed) throw new Error("Active subscription required, please login");
     if (!engine || !jobStore) throw new Error("Service not initialized");
 
     const parsed = ScrapeStartSchema.safeParse(req);
@@ -235,7 +153,6 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
   });
 
   ipcMain.handle("scrape:results", (_e, id: string) => {
-    if (!licensed) throw new Error("Active subscription required, please login");
     const parsed = JobIdSchema.safeParse(id);
     if (!parsed.success) throw new Error("Invalid job ID");
     const csvPath = path.join(DATA_FOLDER, `${id}.csv`);
@@ -251,7 +168,6 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
   });
 
   ipcMain.handle("scrape:export", async (_e, id: string) => {
-    if (!licensed) throw new Error("Active subscription required, please login");
     const parsed = JobIdSchema.safeParse(id);
     if (!parsed.success) throw new Error("Invalid job ID");
     const win = getWindow();

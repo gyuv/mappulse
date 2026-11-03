@@ -6,15 +6,6 @@
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
-export interface LicenseResponse {
-  valid: boolean;
-  email: string;
-  plan: string;
-  expires_at: string;
-  days_left: number;
-  error?: string;
-}
-
 export interface JobData {
   keywords: string[];
   lang: string;
@@ -113,12 +104,6 @@ function callApi<T>(fn: (api: any) => T): Promise<T> {
 // ─── API ────────────────────────────────────────────────────────────────────
 
 export const api = {
-  checkLicense: (): Promise<LicenseResponse> => callApi((a) => a.checkLicense()),
-  getLicenseStatus: (): Promise<LicenseResponse> => callApi((a) => a.getLicenseStatus()),
-  login: (email: string, password: string): Promise<LicenseResponse> =>
-    callApi((a) => a.login(email, password)),
-  logout: (): Promise<void> => callApi((a) => a.logout()),
-
   startScrape: (req: ScrapeRequest): Promise<Job> => callApi((a) => a.startScrape(req)),
   getJobs: (): Promise<Job[]> => callApi((a) => a.getJobs()),
   deleteJob: (id: string): Promise<void> => callApi((a) => a.deleteJob(id)),
@@ -153,7 +138,6 @@ export type WailsEvent =
   | "proxy:health"
   | "scrape:blocked"
   | "reviews:synced"
-  | "license:expired"
   | "updater:status";
 
 /**

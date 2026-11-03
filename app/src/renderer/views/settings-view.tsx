@@ -3,19 +3,14 @@ import {
   Download,
   FolderOpen,
   Loader2,
-  LogOut,
   Moon,
   RefreshCw,
   Sun,
-  User,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { LicenseBadge } from "@/components/license-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
-import { useLicense } from "@/hooks/use-license";
 import { useTheme } from "@/hooks/use-theme";
 import { api, onEvent } from "@/lib/wails";
 import type { SelectorStat } from "@/lib/wails";
@@ -23,7 +18,6 @@ import { cn } from "@/lib/utils";
 
 export function SettingsView() {
   const { theme, setTheme } = useTheme();
-  const { state, logout } = useLicense();
 
   const [pwInstalled, setPwInstalled] = useState<boolean | null>(null);
   const [pwInstalling, setPwInstalling] = useState(false);
@@ -119,12 +113,6 @@ export function SettingsView() {
       toast.error(`Failed to install update: ${err}`);
     }
   };
-
-  const handleLogout = async () => {
-    if (window.confirm("Logout?")) await logout();
-  };
-
-  const license = state.status === "authenticated" ? state.license : null;
 
   return (
     <div className="h-full overflow-auto">
@@ -287,37 +275,6 @@ export function SettingsView() {
                   })}
                 </div>
               )}
-            </CardContent>
-          </Card>
-
-          {/* Account */}
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm">Account</CardTitle>
-              <CardDescription className="text-xs">Subscription and session</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {license && (
-                <div className="flex items-center justify-between rounded-lg bg-muted/50 px-4 py-3">
-                  <div className="flex items-center gap-2.5">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                      <User className="h-4 w-4" />
-                    </span>
-                    <div>
-                      <p className="text-sm font-medium">{license.email}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {license.plan} · expires {license.expires_at}
-                      </p>
-                    </div>
-                  </div>
-                  <LicenseBadge />
-                </div>
-              )}
-              <Separator />
-              <Button variant="outline" size="sm" onClick={handleLogout} className="text-destructive hover:text-destructive">
-                <LogOut />
-                Logout
-              </Button>
             </CardContent>
           </Card>
 

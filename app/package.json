@@ -6,8 +6,7 @@
   "private": true,
   "scripts": {
     "dev": "npm run build:main && concurrently \"vite\" \"wait-on http://localhost:5173 && electron .\"",
-    "inject-config": "node scripts/inject-build-config.mjs",
-    "build:main": "npm run inject-config && tsc -p tsconfig.main.json && tsc -p tsconfig.preload.json",
+    "build:main": "tsc -p tsconfig.main.json && tsc -p tsconfig.preload.json",
     "build": "npm run build:main && vite build",
     "bundle:browsers": "node scripts/bundle-browsers.mjs",
     "build:win": "npm run build && npm run bundle:browsers && electron-builder --win",
@@ -15,7 +14,7 @@
     "build:linux": "npm run build && npm run bundle:browsers && electron-builder --linux",
     "build:all": "npm run build && npm run bundle:browsers && electron-builder --mac --win --linux",
     "rebuild:native": "electron-rebuild -f -w better-sqlite3",
-    "typecheck": "npm run inject-config && tsc --noEmit",
+    "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
@@ -25,7 +24,6 @@
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\""
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.47.0",
     "better-sqlite3": "^11.7.0",
     "cheerio": "^1.0.0",
     "electron-log": "^5.4.4",

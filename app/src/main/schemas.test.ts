@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ScrapeStartSchema, LoginSchema, JobIdSchema, parseDuration } from "./schemas";
+import { ScrapeStartSchema, JobIdSchema, parseDuration } from "./schemas";
 
 describe("parseDuration", () => {
   it("parses seconds", () => {
@@ -49,23 +49,6 @@ describe("ScrapeStartSchema", () => {
 
   it("rejects invalid lat format", () => {
     const result = ScrapeStartSchema.safeParse({ keywords: "test", lat: "abc" });
-    expect(result.success).toBe(false);
-  });
-});
-
-describe("LoginSchema", () => {
-  it("accepts valid email and password", () => {
-    const result = LoginSchema.safeParse({ email: "user@example.com", password: "secret123" });
-    expect(result.success).toBe(true);
-  });
-
-  it("rejects invalid email", () => {
-    const result = LoginSchema.safeParse({ email: "not-an-email", password: "secret" });
-    expect(result.success).toBe(false);
-  });
-
-  it("rejects empty password", () => {
-    const result = LoginSchema.safeParse({ email: "user@example.com", password: "" });
     expect(result.success).toBe(false);
   });
 });

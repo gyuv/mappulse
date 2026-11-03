@@ -82,7 +82,6 @@ Each scraped business includes 30+ data points:
 | Interactive Map | Pick search center and visualize coverage with Leaflet |
 | Dark / Light Theme | System-aware theme toggle |
 | Auto-Update | Built-in updater checks for new releases |
-| License System | Hardware-bound license activation with offline grace period |
 
 ---
 
@@ -95,7 +94,6 @@ Each scraped business includes 30+ data points:
 | Scraping | Playwright (headless Chromium) |
 | Data Parsing | Cheerio, Zod validation |
 | Storage | better-sqlite3 (local job/review store) |
-| Auth / Licensing | Supabase (auth + edge functions) |
 | Map UI | Leaflet + react-leaflet |
 | Testing | Vitest |
 
@@ -146,12 +144,11 @@ npm run test:coverage # with coverage report
 │   │   ├── main/              Main process
 │   │   │   ├── scraper/       Scraping engine, grid, proxy, resilience, enrichment
 │   │   │   ├── store/         SQLite persistence (jobs, reviews)
-│   │   │   ├── license/       Hardware-bound license management
 │   │   │   ├── ipc.ts         IPC handlers (renderer ↔ main)
 │   │   │   └── updater.ts     Auto-update logic
 │   │   ├── preload/           Context bridge
 │   │   └── renderer/          React UI (views, components, hooks)
-│   └── scripts/               Build helpers (browser bundling, config injection)
+│   └── scripts/               Build helpers (browser bundling)
 ├── website/                   Download landing page (Vercel + GitHub Pages)
 ├── assets/                    README images
 └── .github/workflows/         CI/CD (deploy website on push to main)

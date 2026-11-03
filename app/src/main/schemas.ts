@@ -28,15 +28,6 @@ export const ScrapeStartSchema = z.object({
 
 export type ScrapeStartInput = z.infer<typeof ScrapeStartSchema>;
 
-// ─── License ────────────────────────────────────────────────────────────────
-
-export const LoginSchema = z.object({
-  email: z.string().email("Invalid email address"),
-  password: z.string().min(1, "Password is required").max(200),
-});
-
-export type LoginInput = z.infer<typeof LoginSchema>;
-
 // ─── Job operations ─────────────────────────────────────────────────────────
 
 export const JobIdSchema = z.string().uuid("Invalid job ID");

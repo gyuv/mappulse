@@ -140,12 +140,7 @@ export function MapView({ onNavigate }: MapViewProps) {
       {
         onSuccess: () => onNavigate("jobs"),
         onError: (err) => {
-          const s = String(err);
-          if (s.includes("subscription") || s.includes("login")) {
-            toast.error("Subscription error — please sign in again.");
-          } else {
-            toast.error(s);
-          }
+          toast.error(String(err));
         },
       }
     );

@@ -8,9 +8,6 @@ release/
 # Bundled browsers (large binaries, downloaded at build time)
 browsers/
 
-# Generated build-time config (contains secrets)
-app/src/main/build-config.ts
-
 # Environment / secrets
 .env
 .env.*

@@ -1,10 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
 
 export interface ApiInterface {
-  login(email: string, password: string): Promise<any>;
-  logout(): Promise<void>;
-  checkLicense(): Promise<any>;
-  getLicenseStatus(): Promise<any>;
   startScrape(req: any): Promise<any>;
   getJobs(): Promise<any[]>;
   deleteJob(id: string): Promise<void>;
@@ -22,11 +18,6 @@ export interface ApiInterface {
 }
 
 const api: ApiInterface = {
-  login: (email, password) => ipcRenderer.invoke("license:login", email, password),
-  logout: () => ipcRenderer.invoke("license:logout"),
-  checkLicense: () => ipcRenderer.invoke("license:check"),
-  getLicenseStatus: () => ipcRenderer.invoke("license:status"),
-
   startScrape: (req) => ipcRenderer.invoke("scrape:start", req),
   getJobs: () => ipcRenderer.invoke("scrape:jobs"),
   deleteJob: (id) => ipcRenderer.invoke("scrape:delete", id),
