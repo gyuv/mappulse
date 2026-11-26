@@ -52,3 +52,34 @@ describe("ProxyRotator", () => {
     }
   });
 });
+
+describe("checkProxy", () => {
+  // Lazy imports keep the fast pure tests above free of Playwright startup.
+  it("reports bad-format for unparseable proxies", async () => {
+    const { checkProxy } = await import("./proxy");
+    expect(await checkProxy("ftp://h:21")).toMatchObject({ ok: false, reason: "bad-format" });
+  });
+
+  it("reports auth when the proxy demands credentials (407)", async () => {
+    const http = await import("http");
+    const { checkProxy } = await import("./proxy");
+    const server = http.createServer();
+    server.on("connect", (_req, socket) => {
+      socket.end("HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"x\"\r\n\r\n");
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const port = (server.address() as { port: number }).port;
+    try {
+      const res = await checkProxy(`http://127.0.0.1:${port}`, 5000);
+      expect(res).toMatchObject({ ok: false, reason: "auth" });
+    } finally {
+      server.close();
+    }
+  });
+
+  it("reports unreachable for a closed port", async () => {
+    const { checkProxy } = await import("./proxy");
+    const res = await checkProxy("http://127.0.0.1:1", 3000);
+    expect(res).toMatchObject({ ok: false, reason: "unreachable" });
+  });
+});

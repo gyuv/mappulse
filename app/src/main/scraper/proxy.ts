@@ -1,101 +1,66 @@
 /**
- * Proxy utilities — health-checking and randomized pacing.
+ * Proxy utilities — health-checking, rotation and randomized pacing.
  * Ported from desktop/proxy.go.
  */
+import { request } from "playwright";
+import { parseProxy, type ProxyConfig } from "./browser";
+
 
 // ─── Proxy health-checking ───────────────────────────────────────────────────
+
+/** Outcome of checking one proxy, so the UI can say *why* a proxy was dropped. */
+export interface ProxyCheck {
+  proxy: string;
+  ok: boolean;
+  reason?: "bad-format" | "auth" | "blocked" | "unreachable";
+  latencyMs?: number;
+}
 
 /**
  * Test every proxy concurrently and return only the ones that can
  * successfully reach Google, preserving the original order.
  * Dead proxies are dropped so the scraper does not waste retries on them.
  */
-export async function filterHealthyProxies(
-  proxies: string[],
-  timeoutMs = 12000
-): Promise<string[]> {
-  const results = await Promise.all(
-    proxies.map((p) => proxyAlive(p, timeoutMs))
-  );
+export async function filterHealthyProxies(proxies: string[], timeoutMs = 12000): Promise<string[]> {
+  const checks = await checkProxies(proxies, timeoutMs);
+  return checks.filter((c) => c.ok).map((c) => c.proxy);
+}
 
-  return proxies.filter((_p, i) => results[i]);
+export async function checkProxies(proxies: string[], timeoutMs = 12000): Promise<ProxyCheck[]> {
+  return Promise.all(proxies.map((p) => checkProxy(p, timeoutMs)));
 }
 
 /**
- * Report whether a single proxy can reach Google. Performs a real request
- * through the proxy (lightweight generate_204 endpoint) so the result
- * reflects whether the proxy actually works for scraping.
- *
- * Uses dynamic import of http/https to avoid top-level import issues
- * in the Electron main process bundler.
+ * Check one proxy through the same stack the scraper uses (Playwright's
+ * request client), over HTTPS, with credentials passed properly. This works
+ * for http, https and socks5 proxies alike. The old check sent a plain-HTTP
+ * request without Proxy-Authorization, so every socks5 proxy was rejected and
+ * a 407 (auth required) counted as healthy.
  */
-async function proxyAlive(rawProxy: string, timeoutMs: number): Promise<boolean> {
-  const normalized = normalizeProxyForCheck(rawProxy);
-
-  let parsed: URL;
+export async function checkProxy(raw: string, timeoutMs = 12000): Promise<ProxyCheck> {
+  let proxy: ProxyConfig;
   try {
-    parsed = new URL(normalized);
+    proxy = parseProxy(raw);
   } catch {
-    return false;
+    return { proxy: raw, ok: false, reason: "bad-format" };
   }
 
-  // Only http/https proxies supported for health-check
-  if (!parsed.protocol.startsWith("http")) return false;
-
+  const started = Date.now();
+  const ctx = await request.newContext({ proxy, timeout: timeoutMs, ignoreHTTPSErrors: false });
   try {
-    const { default: httpMod } = await import("http");
-
-    return await new Promise<boolean>((resolve) => {
-      const timer = setTimeout(() => {
-        req.destroy();
-        resolve(false);
-      }, timeoutMs);
-
-      // Make a request through the proxy to Google's lightweight endpoint
-      const req = httpMod.request(
-        {
-          host: parsed.hostname,
-          port: parseInt(parsed.port, 10) || 80,
-          path: "http://www.google.com/generate_204",
-          method: "GET",
-          headers: { Host: "www.google.com" },
-          timeout: timeoutMs,
-        },
-        (res: { statusCode?: number; resume: () => void }) => {
-          clearTimeout(timer);
-          res.resume();
-          resolve((res.statusCode || 500) < 500);
-        }
-      );
-
-      req.on("error", () => {
-        clearTimeout(timer);
-        resolve(false);
-      });
-
-      req.on("timeout", () => {
-        req.destroy();
-        clearTimeout(timer);
-        resolve(false);
-      });
-
-      req.end();
-    });
-  } catch {
-    return false;
+    const res = await ctx.get("https://www.google.com/generate_204", { maxRedirects: 0 });
+    const status = res.status();
+    const latencyMs = Date.now() - started;
+    if (status === 204) return { proxy: raw, ok: true, latencyMs };
+    if (status === 407) return { proxy: raw, ok: false, reason: "auth", latencyMs };
+    // 302 to /sorry/, 403, 429: the exit IP is already flagged by Google.
+    return { proxy: raw, ok: false, reason: "blocked", latencyMs };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return { proxy: raw, ok: false, reason: /407|auth/i.test(msg) ? "auth" : "unreachable" };
+  } finally {
+    await ctx.dispose().catch(() => {});
   }
-}
-
-/**
- * Normalize a proxy URL for use with Node.js http/https.
- * socks5h:// (remote DNS) is treated as socks5://.
- */
-function normalizeProxyForCheck(p: string): string {
-  p = p.trim();
-  if (p.startsWith("socks5h://")) {
-    return "socks5://" + p.slice("socks5h://".length);
-  }
-  return p;
 }
 
 // ─── Proxy rotation ──────────────────────────────────────────────────────────

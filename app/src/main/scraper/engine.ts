@@ -24,7 +24,7 @@ import { fetchPlaceDetails } from "./place-job";
 import { extractEmailsFromWebsite } from "./email-job";
 import { scrapeWebsiteData } from "./website-scraper";
 import { initCsvFile, appendEntryToCsv } from "./csv-writer";
-import { filterHealthyProxies, pacedDelay, randomDelay, ProxyRotator } from "./proxy";
+import { checkProxies, pacedDelay, randomDelay, ProxyRotator } from "./proxy";
 import { BoundedSet } from "./bounded-set";
 import { cooldown, detectBlock } from "./resilience";
 import type { SelectorTelemetry } from "./telemetry";
@@ -147,13 +147,19 @@ export class ScraperEngine {
       let proxies: string[] = data.proxies || [];
       if (proxies.length > 0) {
         this.emit("proxy:health", { total: proxies.length, healthy: 0 });
-        proxies = await filterHealthyProxies(proxies);
-        this.emit("proxy:health", { total: (data.proxies || []).length, healthy: proxies.length });
-        log.info(`Proxy health: ${proxies.length}/${(data.proxies || []).length} healthy`);
+        const checks = await checkProxies(proxies);
+        proxies = checks.filter((c) => c.ok).map((c) => c.proxy);
+        const reasons: Record<string, number> = {};
+        for (const c of checks) if (!c.ok) reasons[c.reason ?? "unreachable"] = (reasons[c.reason ?? "unreachable"] ?? 0) + 1;
+        this.emit("proxy:health", { jobId, total: checks.length, healthy: proxies.length, reasons });
+        log.info(`Proxy health: ${proxies.length}/${checks.length} healthy`, reasons);
 
         if (proxies.length === 0) {
+          const why = Object.entries(reasons).map(([r, n]) => `${n} ${r}`).join(", ");
           throw new Error(
-            `All ${(data.proxies || []).length} proxies failed the health check. Fix them or clear the proxy list to scrape directly.`
+            `All ${checks.length} proxies failed the health check (${why}). ` +
+            `"auth" = wrong username/password, "blocked" = Google already flags that IP, ` +
+            `"unreachable" = proxy down or wrong host/port. Fix them or clear the proxy list to scrape directly.`
           );
         }
       }

@@ -197,6 +197,14 @@ export function startLiveScanListener(): void {
     commit();
   });
 
+  onEvent("proxy:health", (raw) => {
+    const d = raw as { jobId?: string; total: number; healthy: number; reasons?: Record<string, number> };
+    if (!isOurs(d) || !d.reasons) return; // the first (pre-check) event has no reasons
+    const why = Object.entries(d.reasons).map(([r, n]) => `${n} ${r}`).join(", ");
+    pushLog(d.healthy > 0 ? "info" : "error", `Proxies: ${d.healthy}/${d.total} healthy${why ? ` (${why})` : ""}`);
+    commit();
+  });
+
   onEvent("scrape:progress", (raw) => {
     const d = raw as { jobId: string; entriesFound?: number };
     if (!isOurs(d)) return;
