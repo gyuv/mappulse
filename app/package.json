@@ -21,7 +21,8 @@
     "lint": "eslint src/",
     "lint:fix": "eslint src/ --fix",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\"",
-    "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\""
+    "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\"",
+    "probe": "npm run build:main && node dist/main/probe.js"
   },
   "dependencies": {
     "better-sqlite3": "^11.7.0",
