@@ -124,3 +124,20 @@ describe("summarizeTiles", () => {
     expect(s.bytes).toBe(16);
   });
 });
+
+describe("planBaseTiles", () => {
+  it("caps tile count and reports the enlarged tile size", async () => {
+    const { planBaseTiles, MAX_BASE_CELLS, cellSizeKmForZoom } = await import("./grid");
+    const plan = planBaseTiles(25.2, 55.27, 40_000, 15);
+    expect(plan.gridZoom).toBe(16);
+    expect(plan.cells.length).toBeLessThanOrEqual(MAX_BASE_CELLS);
+    expect(plan.cellSizeKm).toBeGreaterThan(cellSizeKmForZoom(25.2, 16));
+  });
+
+  it("keeps the natural tile size for small areas", async () => {
+    const { planBaseTiles, cellSizeKmForZoom } = await import("./grid");
+    const plan = planBaseTiles(25.2, 55.27, 1500, 17);
+    expect(plan.gridZoom).toBe(18);
+    expect(plan.cellSizeKm).toBeCloseTo(cellSizeKmForZoom(25.2, 18));
+  });
+});

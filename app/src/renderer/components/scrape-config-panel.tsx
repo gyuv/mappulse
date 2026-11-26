@@ -1,5 +1,6 @@
 import { ChevronDown, Lightbulb, Loader2, Play, SlidersHorizontal, Globe } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { computeGridCellCount } from "@/components/grid-overlay";
 import { ProxyIndicator } from "@/components/proxy-indicator";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -82,7 +83,7 @@ const STRATEGY_OPTIONS: {
   { value: "quick", label: "Quick", description: "Fastest — fewer results, basic fields", zoom: 14, depth: 3, fastMode: true },
   { value: "standard", label: "Standard", description: "Balanced coverage and speed", zoom: 15, depth: 10, fastMode: false },
   { value: "detailed", label: "Detailed", description: "Thorough — denser grid, deeper scroll", zoom: 16, depth: 20, fastMode: false },
-  { value: "deep", label: "Deep", description: "Maximum coverage — slow, wide radius", zoom: 17, depth: 40, fastMode: false },
+  { value: "deep", label: "Deep", description: "Maximum coverage — densest grid, slowest", zoom: 17, depth: 40, fastMode: false },
 ];
 
 interface ScrapeConfigPanelProps {
@@ -146,18 +147,15 @@ export function ScrapeConfigPanel({ form, onChange, onSubmit, starting, running 
   const radiusLabel =
     form.radius >= 1000 ? `${(form.radius / 1000).toFixed(1)} km` : `${form.radius} m`;
 
-  // Grid-based coverage estimate — mirrors the engine's actual cell calculation.
+  // Same planner as the engine, so the estimate matches what will run.
   const keywordCount = form.keywords.split("\n").filter((k) => k.trim()).length || 1;
-  const latNum = parseFloat(form.lat) || 0;
-  const cosLat = Math.max(Math.abs(Math.cos((latNum * Math.PI) / 180)), 1e-6);
-  const metersPerPixel = (156543.03392 * cosLat) / Math.pow(2, form.zoom || 15);
-  const cellSizeKm = Math.max(0.3, (600 * metersPerPixel) / 1000 * 0.85);
-  const bboxLatSpan = (2 * form.radius) / 1000 / 111.32;
-  const bboxLonSpan = (2 * form.radius) / 1000 / (111.32 * cosLat);
-  const latStep = cellSizeKm / 111.32;
-  const lonStep = cellSizeKm / (111.32 * cosLat);
-  const gridCells = Math.max(1, Math.ceil(bboxLatSpan / latStep) * Math.ceil(bboxLonSpan / lonStep));
-  const totalSearches = Math.min(gridCells * keywordCount, 1200);
+  const gridCells = computeGridCellCount(
+    parseFloat(form.lat) || 0,
+    parseFloat(form.lon) || 0,
+    form.radius,
+    form.zoom || 15
+  );
+  const totalSearches = gridCells * keywordCount;
   // Conservative yield: 2–10 unique leads per grid search after dedup & radius filter.
   const estLow = Math.round(totalSearches * 2);
   const estHigh = Math.round(totalSearches * 10);

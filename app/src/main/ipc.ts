@@ -5,7 +5,7 @@ import path from "path";
 import { execFile } from "child_process";
 import { promisify } from "util";
 import { ScraperEngine } from "./scraper/engine";
-import { applyStrategy, isStrategy } from "./scraper/strategy";
+import { isStrategy } from "./scraper/strategy";
 import { SelectorTelemetry } from "./scraper/telemetry";
 import { JobStore } from "./store/jobs";
 import { ReviewStore } from "./store/reviews";
@@ -78,16 +78,12 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
 
     const proxies = input.proxies.split("\n").map((p) => p.trim()).filter(Boolean);
 
-    // Resolve the strategy preset against the user's base settings. The
-    // preset overrides zoom/depth/fast_mode and scales the radius; unknown
-    // strategy values fall back to "standard" (schema already defaults it).
+    // The strategy preset only pre-fills the form (renderer side). What the
+    // user submits is exactly what runs, so the map preview always matches
+    // the real grid. Overriding zoom or scaling the radius here made the
+    // preview lie.
     const strategy = isStrategy(input.strategy) ? input.strategy : "standard";
-    const resolved = applyStrategy(strategy, {
-      zoom: input.zoom,
-      depth: input.depth,
-      radius: input.radius,
-      fastMode: input.fast_mode,
-    });
+    const resolved = { zoom: input.zoom, depth: input.depth, radius: input.radius, fastMode: input.fast_mode };
 
     // Fail fast with a clear, actionable message if the browser is missing,
     // instead of creating a job that is guaranteed to crash on launch.

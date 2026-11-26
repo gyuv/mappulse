@@ -182,3 +182,32 @@ export function clipAndOrderCells<T extends GridCell>(
     .sort((a, b) => a.d - b.d)
     .map(({ c }) => c);
 }
+
+/** Hard cap on base tiles per keyword (the cell size grows to respect it). */
+export const MAX_BASE_CELLS = 2000;
+
+export interface TilePlan {
+  /** Zoom each base tile is searched at. */
+  gridZoom: number;
+  /** Actual tile size after capping (may be larger than the zoom's natural size). */
+  cellSizeKm: number;
+  /** Circle-clipped, centre-out ordered tile centres. */
+  cells: GridCell[];
+}
+
+/**
+ * The single source of truth for "which tiles will be searched". Used by the
+ * engine AND the renderer's map preview / estimates, so what you see before
+ * pressing Start is exactly what runs.
+ */
+export function planBaseTiles(lat: number, lon: number, radiusM: number, zoom: number): TilePlan {
+  const gridZoom = Math.max(zoom + 1, 16);
+  const bbox = boundingBoxFromCenter(lat, lon, radiusM);
+  let size = cellSizeKmForZoom(lat, gridZoom);
+  let cells = generateCells(bbox, size);
+  for (let i = 0; i < 12 && cells.length > MAX_BASE_CELLS; i++) {
+    size *= 1.35;
+    cells = generateCells(bbox, size);
+  }
+  return { gridZoom, cellSizeKm: size, cells: clipAndOrderCells(cells, lat, lon, radiusM, size) };
+}

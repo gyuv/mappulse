@@ -30,14 +30,7 @@ import { cooldown, detectBlock } from "./resilience";
 import type { SelectorTelemetry } from "./telemetry";
 import type { ReviewDateFilter } from "./reviews";
 import type { ReviewStore } from "../store/reviews";
-import {
-  boundingBoxFromCenter,
-  cellSizeKmForZoom,
-  clipAndOrderCells,
-  generateCellsCapped,
-  subdivideCell,
-  type SearchCell,
-} from "./grid";
+import { planBaseTiles, subdivideCell, type SearchCell } from "./grid";
 import type { JobStore, JobRecord } from "../store/jobs";
 import { moduleLogger } from "../logger";
 
@@ -531,7 +524,6 @@ export class ScraperEngine {
       transportKind: SearchTransportKind; tileLog: TileLog;
     }
   ): Promise<Entry[]> {
-    const MAX_CELLS = 2000;
     const MAX_SEARCHES = 3000;
     const MAX_REFINE_DEPTH = 3;
     const MIN_CELL_KM = 0.2;
@@ -539,13 +531,10 @@ export class ScraperEngine {
     const MAX_CONSECUTIVE_BLOCKS = 8;    // N blocked tiles in a row → stop
     const signal = params.abortController.signal;
 
-    const gridZoom = Math.max(params.zoom + 1, 16);
-    const bbox = boundingBoxFromCenter(params.lat, params.lon, params.radius);
-    const cellSize = cellSizeKmForZoom(params.lat, gridZoom);
-    const baseCells = clipAndOrderCells(
-      generateCellsCapped(bbox, cellSize, MAX_CELLS),
-      params.lat, params.lon, params.radius, cellSize
-    );
+    const plan = planBaseTiles(params.lat, params.lon, params.radius, params.zoom);
+    const gridZoom = plan.gridZoom;
+    const cellSize = plan.cellSizeKm;
+    const baseCells = plan.cells;
 
     const transport: SearchTransport =
       params.transportKind === "page"
