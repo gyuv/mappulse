@@ -138,6 +138,7 @@ export type WailsEvent =
   | "scrape:entry"
   | "scrape:grid"
   | "scrape:tile"
+  | "scrape:browser"
   | "proxy:health"
   | "scrape:blocked"
   | "reviews:synced"

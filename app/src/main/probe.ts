@@ -17,10 +17,21 @@
  *   npm run probe -- --keyword "dentist" --lat 25.0800 --lon 55.1400 \
  *     [--radius 2000] [--tiles 20] [--transport both|api|page] \
  *     [--delay 1500] [--hl en] [--proxy http://user:pass@host:port] [--headed]
+ *     [--browser system-chrome|chromium|headless-shell] [--fingerprint]
+ *
+ * --fingerprint only prints what Google can see about the browser (UA, client
+ * hints, webdriver flag, headless markers) and exits without searching.
  */
 import fs from "fs";
 import path from "path";
-import { chromium, type BrowserContext } from "playwright";
+import type { BrowserContext } from "playwright";
+import {
+  identityContextOptions,
+  inspectFingerprint,
+  launchBrowser,
+  parseProxy as parseProxyUrl,
+  type BrowserFlavor,
+} from "./scraper/browser";
 import {
   apiTransport,
   BLOCK_OUTCOMES,
@@ -31,7 +42,6 @@ import {
   type SearchTransportKind,
 } from "./scraper/cell-search";
 import { boundingBoxFromCenter, cellSizeKmForZoom, clipAndOrderCells, generateCellsCapped } from "./scraper/grid";
-import { USER_AGENTS } from "./scraper/resilience-data";
 import { summarizeTiles, type TileLogRecord } from "./scraper/tile-log";
 
 function arg(name: string, def?: string): string | undefined {
@@ -39,16 +49,6 @@ function arg(name: string, def?: string): string | undefined {
   if (i === -1) return def;
   const v = process.argv[i + 1];
   return v && !v.startsWith("--") ? v : "true";
-}
-
-function parseProxy(raw: string | undefined) {
-  if (!raw) return undefined;
-  const u = new URL(raw);
-  return {
-    server: `${u.protocol}//${u.hostname}${u.port ? ":" + u.port : ""}`,
-    username: u.username ? decodeURIComponent(u.username) : undefined,
-    password: u.password ? decodeURIComponent(u.password) : undefined,
-  };
 }
 
 async function main(): Promise<void> {
@@ -73,24 +73,39 @@ async function main(): Promise<void> {
     lat, lon, radius, cellSize
   ).slice(0, maxTiles);
 
-  // One UA for the whole probe so the only variable is the transport.
-  const ua = USER_AGENTS.find((u) => u.includes("Macintosh") && u.includes("Chrome/")) ?? USER_AGENTS[0]!;
-  const browser = await chromium.launch({
-    headless: arg("headed") !== "true",
-    args: ["--disable-blink-features=AutomationControlled"],
-    proxy: parseProxy(arg("proxy")),
-  });
+  const forced = arg("browser") as BrowserFlavor | undefined;
+  if (forced) process.env.GMAPS_BROWSER = forced;
+  const proxyRaw = arg("proxy");
+  const proxy = proxyRaw ? parseProxyUrl(proxyRaw) : undefined;
+  const launched = await launchBrowser({ headless: arg("headed") !== "true", proxy });
+  const browser = launched.browser;
+  console.log(`browser: ${launched.flavor} · ${browser.version()}`);
 
   const contexts: BrowserContext[] = [];
   const transports = new Map<SearchTransportKind, SearchTransport>();
   for (const kind of kinds) {
-    const ctx = await browser.newContext({ userAgent: ua, locale: hl, viewport: { width: 1440, height: 900 } });
+    const ctx = await browser.newContext(identityContextOptions(launched, { locale: hl }));
     contexts.push(ctx);
     const page = await ctx.newPage();
     const t = kind === "page" ? pageTransport(page, hl) : apiTransport(ctx.request, page, hl);
     process.stdout.write(`warming ${kind}… `);
     await t.warmUp().then(() => console.log("ok"), (e) => console.log(`failed: ${e instanceof Error ? e.message : e}`));
     transports.set(kind, t);
+
+    if (arg("fingerprint") === "true") {
+      let secChUa: string | undefined;
+      page.on("request", (r) => {
+        if (r.isNavigationRequest()) secChUa = r.headers()["sec-ch-ua"] ?? secChUa;
+      });
+      await page.reload({ waitUntil: "domcontentloaded" }).catch(() => {});
+      const fp = await inspectFingerprint(page);
+      console.log(JSON.stringify({ transport: kind, ...fp, secChUa }, null, 2));
+    }
+  }
+  if (arg("fingerprint") === "true") {
+    for (const c of contexts) await c.close().catch(() => {});
+    await browser.close();
+    return;
   }
 
   const outFile = path.resolve(`probe-${new Date().toISOString().replace(/[:.]/g, "-")}.jsonl`);

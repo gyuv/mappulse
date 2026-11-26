@@ -182,6 +182,21 @@ export function startLiveScanListener(): void {
     commit();
   });
 
+  onEvent("scrape:browser", (raw) => {
+    const d = raw as { jobId: string; flavor: string; version: string };
+    if (!isOurs(d)) return;
+    if (d.flavor === "headless-shell") {
+      pushLog(
+        "warn",
+        `Using the built-in headless browser (${d.version}), which Google can identify as automated. ` +
+          "Install Google Chrome for fewer blocks."
+      );
+    } else {
+      pushLog("info", `Browser: ${d.flavor === "system-chrome" ? "Google Chrome" : "Chromium"} ${d.version}`);
+    }
+    commit();
+  });
+
   onEvent("scrape:progress", (raw) => {
     const d = raw as { jobId: string; entriesFound?: number };
     if (!isOurs(d)) return;

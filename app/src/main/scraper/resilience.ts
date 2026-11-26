@@ -1,20 +1,13 @@
 /**
- * Anti-detection resilience helpers — user-agent rotation, Google block
- * detection and rate-limit cooldowns. Keeps long scraping jobs alive when
+ * Anti-detection resilience helpers — Google block detection and
+ * rate-limit cooldowns. (User-agent rotation was removed: a UA that disagrees
+ * with the real engine is itself a bot signal. See scraper/browser.ts.) Keeps long scraping jobs alive when
  * Google pushes back with CAPTCHAs or consent walls.
  */
 import type { Page } from "playwright";
 import { moduleLogger } from "../logger";
 
 const log = moduleLogger("resilience");
-
-export { USER_AGENTS } from "./resilience-data";
-import { USER_AGENTS } from "./resilience-data";
-
-/** Pick a random user agent from the pool. */
-export function randomUserAgent(): string {
-  return USER_AGENTS[Math.floor(Math.random() * USER_AGENTS.length)]!;
-}
 
 export type BlockKind = "none" | "captcha" | "consent";
 

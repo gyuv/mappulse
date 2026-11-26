@@ -1,27 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectBlockFromUrl, randomUserAgent, USER_AGENTS } from "./resilience";
-
-describe("USER_AGENTS", () => {
-  it("is a non-empty pool of plausible browser UA strings", () => {
-    expect(USER_AGENTS.length).toBeGreaterThanOrEqual(8);
-    for (const ua of USER_AGENTS) {
-      expect(ua).toMatch(/^Mozilla\/5\.0/);
-      expect(ua.length).toBeGreaterThan(50);
-    }
-  });
-
-  it("contains distinct entries", () => {
-    expect(new Set(USER_AGENTS).size).toBe(USER_AGENTS.length);
-  });
-});
-
-describe("randomUserAgent", () => {
-  it("always returns a member of the pool", () => {
-    for (let i = 0; i < 50; i++) {
-      expect(USER_AGENTS).toContain(randomUserAgent());
-    }
-  });
-});
+import { detectBlockFromUrl } from "./resilience";
 
 describe("detectBlockFromUrl", () => {
   it("flags Google sorry / rate-limit pages", () => {

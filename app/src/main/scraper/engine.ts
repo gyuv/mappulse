@@ -4,6 +4,7 @@
  * Manages Playwright browser lifecycle, concurrency, timeout, and cancellation.
  */
 import { chromium, Browser, BrowserContext, Page } from "playwright";
+import { hasSystemChrome, identityContextOptions, launchBrowser, parseProxy, redactProxy, type LaunchedBrowser } from "./browser";
 import fs from "fs";
 import path from "path";
 import { Entry, parseSearchResults, filterAndSortWithinRadius } from "./entry";
@@ -25,7 +26,7 @@ import { scrapeWebsiteData } from "./website-scraper";
 import { initCsvFile, appendEntryToCsv } from "./csv-writer";
 import { filterHealthyProxies, pacedDelay, randomDelay, ProxyRotator } from "./proxy";
 import { BoundedSet } from "./bounded-set";
-import { cooldown, detectBlock, randomUserAgent } from "./resilience";
+import { cooldown, detectBlock } from "./resilience";
 import type { SelectorTelemetry } from "./telemetry";
 import type { ReviewDateFilter } from "./reviews";
 import type { ReviewStore } from "../store/reviews";
@@ -157,19 +158,14 @@ export class ScraperEngine {
         }
       }
 
-      // Launch browser
-      const launchOpts: Record<string, unknown> = {
-        headless: true,
-        args: ["--disable-blink-features=AutomationControlled", "--no-sandbox"],
-      };
-
-      // Launch browser. Use the first healthy proxy as the browser-level
-      // fallback; per-context rotation overrides it for each keyword.
-      if (proxies.length > 0) {
-        launchOpts.proxy = { server: proxies[0] };
-      }
-
-      browser = await chromium.launch(launchOpts);
+      // Launch the most authentic browser available (installed Chrome → full
+      // Chromium → headless shell). The first healthy proxy is the browser-
+      // level default; per-context rotation overrides it for each keyword.
+      const launchProxy = proxies.length > 0 ? parseProxy(proxies[0]!) : undefined;
+      let launched: LaunchedBrowser = await launchBrowser({ proxy: launchProxy });
+      browser = launched.browser;
+      log.info(`Browser: ${launched.flavor} · UA ${launched.userAgent}`);
+      this.emit("scrape:browser", { jobId, flavor: launched.flavor, version: launched.browser.version() });
       const rotator = new ProxyRotator(proxies);
 
       const keywords: string[] = data.keywords || [];
@@ -213,15 +209,16 @@ export class ScraperEngine {
 
         try {
           // Rotate proxy per context so each keyword exits from a different IP.
-          // Rotate user agents too — a constant UA across hundreds of requests
-          // is a trivial automation fingerprint.
+          // The UA is NOT rotated: it is the browser's own UA, so it agrees
+          // with the client hints and engine features Google can observe.
           const contextProxy = rotator.next();
-          const context = await browser.newContext({
-            userAgent: randomUserAgent(),
-            viewport: { width: 1920, height: 1080 },
-            locale: hl,
-            ...(contextProxy ? { proxy: { server: contextProxy } } : {}),
-          });
+          if (contextProxy) log.info(`Keyword "${keyword}" via proxy ${redactProxy(contextProxy)}`);
+          const context = await browser.newContext(
+            identityContextOptions(launched, {
+              locale: hl,
+              ...(contextProxy ? { proxy: parseProxy(contextProxy) } : {}),
+            })
+          );
 
           const page = await context.newPage();
 
@@ -273,7 +270,8 @@ export class ScraperEngine {
             log.warn(`Browser crash on keyword "${keyword}" — relaunching (resuming at keyword ${ki + 1}/${keywords.length})`);
             this.emit("scrape:blocked", { jobId, keyword, reason: "browser-crash" });
             await browser.close().catch(() => {});
-            browser = await chromium.launch(launchOpts);
+            launched = await launchBrowser({ proxy: launchProxy });
+            browser = launched.browser;
           }
         }
       }
@@ -468,6 +466,7 @@ export class ScraperEngine {
    * fall back to asking Playwright for its executable.
    */
   isBrowserReady(): boolean {
+    if (hasSystemChrome()) return true;
     try {
       const bundledPath = process.env.PLAYWRIGHT_BROWSERS_PATH;
       if (bundledPath && fs.existsSync(bundledPath)) {
@@ -475,7 +474,7 @@ export class ScraperEngine {
         // fully-installed one is present in the bundled folder.
         return fs.readdirSync(bundledPath).some((dir) => {
           return (
-            dir.startsWith("chromium_headless_shell-") &&
+            (dir.startsWith("chromium_headless_shell-") || dir.startsWith("chromium-")) &&
             fs.existsSync(path.join(bundledPath, dir, "INSTALLATION_COMPLETE"))
           );
         });
