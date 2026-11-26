@@ -211,3 +211,29 @@ export function planBaseTiles(lat: number, lon: number, radiusM: number, zoom: n
   }
   return { gridZoom, cellSizeKm: size, cells: clipAndOrderCells(cells, lat, lon, radiusM, size) };
 }
+
+/** Centre tiles checked before deciding the area is too dense for the zoom. */
+export const DENSITY_PROBE_TILES = 4;
+const MAX_ZOOM_BUMPS = 2;
+const MAX_BASE_ZOOM = 18;
+
+/**
+ * Density-adaptive base zoom. If all of the first DENSITY_PROBE_TILES centre
+ * tiles hit the result cap, return a plan one zoom level finer; otherwise
+ * null. Skips the bump when the finer plan would be capped back to (almost)
+ * the same tile size, or when the zoom/bump limits are reached.
+ */
+export function densityReplan(
+  current: TilePlan,
+  lat: number,
+  lon: number,
+  radiusM: number,
+  userZoom: number,
+  bumpsSoFar: number,
+  saturatedProbeTiles: number
+): TilePlan | null {
+  if (saturatedProbeTiles < DENSITY_PROBE_TILES) return null;
+  if (bumpsSoFar >= MAX_ZOOM_BUMPS || current.gridZoom >= MAX_BASE_ZOOM) return null;
+  const finer = planBaseTiles(lat, lon, radiusM, userZoom + bumpsSoFar + 1);
+  return finer.cellSizeKm < current.cellSizeKm * 0.75 ? finer : null;
+}

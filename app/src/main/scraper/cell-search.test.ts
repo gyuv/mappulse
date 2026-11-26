@@ -141,3 +141,31 @@ describe("planBaseTiles", () => {
     expect(plan.cellSizeKm).toBeCloseTo(cellSizeKmForZoom(25.2, 18));
   });
 });
+
+describe("densityReplan", () => {
+  it("bumps the zoom when every probe tile saturated", async () => {
+    const { densityReplan, planBaseTiles, DENSITY_PROBE_TILES } = await import("./grid");
+    const plan = planBaseTiles(25.2, 55.27, 2000, 15); // z16
+    const finer = densityReplan(plan, 25.2, 55.27, 2000, 15, 0, DENSITY_PROBE_TILES);
+    expect(finer?.gridZoom).toBe(17);
+    expect(finer!.cells.length).toBeGreaterThan(plan.cells.length);
+  });
+
+  it("does nothing unless all probe tiles saturated", async () => {
+    const { densityReplan, planBaseTiles, DENSITY_PROBE_TILES } = await import("./grid");
+    const plan = planBaseTiles(25.2, 55.27, 2000, 15);
+    expect(densityReplan(plan, 25.2, 55.27, 2000, 15, 0, DENSITY_PROBE_TILES - 1)).toBeNull();
+  });
+
+  it("stops at the bump limit and at max zoom", async () => {
+    const { densityReplan, planBaseTiles, DENSITY_PROBE_TILES } = await import("./grid");
+    expect(densityReplan(planBaseTiles(25.2, 55.27, 2000, 15), 25.2, 55.27, 2000, 15, 2, DENSITY_PROBE_TILES)).toBeNull();
+    expect(densityReplan(planBaseTiles(25.2, 55.27, 2000, 17), 25.2, 55.27, 2000, 17, 0, DENSITY_PROBE_TILES)).toBeNull();
+  });
+
+  it("skips the bump when the cap would keep tiles coarse", async () => {
+    const { densityReplan, planBaseTiles, DENSITY_PROBE_TILES } = await import("./grid");
+    const plan = planBaseTiles(25.2, 55.27, 50_000, 15); // already capped
+    expect(densityReplan(plan, 25.2, 55.27, 50_000, 15, 0, DENSITY_PROBE_TILES)).toBeNull();
+  });
+});

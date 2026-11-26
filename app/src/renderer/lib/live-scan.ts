@@ -44,6 +44,8 @@ export interface LiveScanState {
   keyword: string;
   transport: string;
   totalCells: number;
+  /** Base tiles planned per keyword (replaced when the engine re-plans). */
+  plannedByKeyword: Record<string, number>;
   tiles: Map<string, LiveTile>;
   counts: Record<string, number>;
   entriesFound: number;
@@ -63,6 +65,7 @@ const empty = (): LiveScanState => ({
   keyword: "",
   transport: "",
   totalCells: 0,
+  plannedByKeyword: {},
   tiles: new Map(),
   counts: {},
   entriesFound: 0,
@@ -134,12 +137,26 @@ export function startLiveScanListener(): void {
   onEvent("scrape:grid", (raw) => {
     const d = raw as {
       jobId: string; keyword: string; totalCells: number; transport?: string;
+      replan?: boolean; gridZoom?: number;
       cells?: Array<{ tile: number; lat: number; lon: number; sizeKm: number }>;
     };
     if (!isOurs(d)) return;
     state.keyword = d.keyword;
-    state.totalCells += d.totalCells;
     state.transport = d.transport ?? state.transport;
+    if (d.replan) {
+      // Dense area: the engine switched to a finer grid. Drop this keyword's
+      // coarse tiles (and their outcome counts) and draw the new plan.
+      for (const [k, t] of state.tiles) {
+        if (t.keyword !== d.keyword) continue;
+        state.tiles.delete(k);
+        if (t.status !== "queued" && t.status !== "scanning") {
+          state.counts = { ...state.counts, [t.status]: Math.max(0, (state.counts[t.status] ?? 0) - 1) };
+        }
+      }
+      pushLog("warn", `Dense area — switching to a finer grid (z${d.gridZoom}, ${d.totalCells} tiles)`);
+    }
+    state.plannedByKeyword = { ...state.plannedByKeyword, [d.keyword]: d.totalCells };
+    state.totalCells = Object.values(state.plannedByKeyword).reduce((a, b) => a + b, 0);
     for (const c of d.cells ?? []) {
       const key = tileKey(d.keyword, c.tile);
       state.tiles.set(key, {
@@ -148,7 +165,7 @@ export function startLiveScanListener(): void {
       });
     }
     state.tiles = new Map(state.tiles);
-    pushLog("info", `“${d.keyword}”: ${d.totalCells} tiles planned (${d.transport ?? "api"} transport)`);
+    if (!d.replan) pushLog("info", `“${d.keyword}”: ${d.totalCells} tiles planned (${d.transport ?? "api"} transport)`);
     commit();
   });
 

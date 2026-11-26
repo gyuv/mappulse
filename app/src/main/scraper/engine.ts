@@ -31,7 +31,7 @@ import { cooldown, detectBlock } from "./resilience";
 import type { SelectorTelemetry } from "./telemetry";
 import type { ReviewDateFilter } from "./reviews";
 import type { ReviewStore } from "../store/reviews";
-import { planBaseTiles, subdivideCell, type SearchCell } from "./grid";
+import { DENSITY_PROBE_TILES, densityReplan, planBaseTiles, subdivideCell, type SearchCell } from "./grid";
 import type { JobStore, JobRecord } from "../store/jobs";
 import { moduleLogger } from "../logger";
 
@@ -534,10 +534,15 @@ export class ScraperEngine {
     const MAX_CONSECUTIVE_BLOCKS = 8;    // N blocked tiles in a row → stop
     const signal = params.abortController.signal;
 
-    const plan = planBaseTiles(params.lat, params.lon, params.radius, params.zoom);
-    const gridZoom = plan.gridZoom;
-    const cellSize = plan.cellSizeKm;
-    const baseCells = plan.cells;
+    // Density-adaptive base zoom: if the first DENSITY_PROBE centre tiles all
+    // hit the result cap, the area is too dense for this zoom (the probe saw
+    // every z16 tile in central Dubai saturate). Re-plan one zoom level finer
+    // instead of quadtree-splitting nearly every tile later.
+    let zoomBump = 0;
+    let plan = planBaseTiles(params.lat, params.lon, params.radius, params.zoom);
+    let gridZoom = plan.gridZoom;
+    let cellSize = plan.cellSizeKm;
+    let baseCells = plan.cells;
 
     const transport: SearchTransport =
       params.transportKind === "page"
@@ -549,14 +554,19 @@ export class ScraperEngine {
       `Adaptive grid search "${keyword}": ${baseCells.length} cells ` +
       `(cellSize ${cellSize.toFixed(2)}km, radius ${params.radius}m, gridZoom ${gridZoom}, transport ${transport.kind})`
     );
-    this.emit("scrape:grid", {
-      jobId: params.jobId,
-      keyword,
-      totalCells: baseCells.length,
-      cellSizeKm: cellSize,
-      transport: transport.kind,
-      cells: baseCells.map((c, i) => ({ tile: i + 1, lat: c.lat, lon: c.lon, zoom: gridZoom, sizeKm: cellSize })),
-    });
+    const emitPlan = (replan: boolean): void => {
+      this.emit("scrape:grid", {
+        jobId: params.jobId,
+        keyword,
+        replan,
+        gridZoom,
+        totalCells: baseCells.length,
+        cellSizeKm: cellSize,
+        transport: transport.kind,
+        cells: baseCells.map((c, i) => ({ tile: i + 1, lat: c.lat, lon: c.lon, zoom: gridZoom, sizeKm: cellSize })),
+      });
+    };
+    emitPlan(false);
 
     const all: Entry[] = [];
     const seenHere = new Set<string>();
@@ -565,8 +575,9 @@ export class ScraperEngine {
     let consecutiveBlocks = 0;
     let blocksInWindow = 0;
     let slowdown = 0; // grows with block outcomes, decays with clean ones
-    const hotCells: SearchCell[] = [];
-    const failedCells: SearchCell[] = [];
+    let hotCells: SearchCell[] = [];
+    let failedCells: SearchCell[] = [];
+    let probeSaturated = 0;
 
     const shouldStop = (): boolean =>
       signal.aborted || Date.now() > params.deadline || searches >= MAX_SEARCHES;
@@ -670,8 +681,34 @@ export class ScraperEngine {
 
       if (outcome === "ok" && results >= MAX_RESULTS_PER_SEARCH) {
         hotCells.push(cell);
+        if (ci < DENSITY_PROBE_TILES) probeSaturated++;
       } else if (outcome !== "ok" && outcome !== "empty" && outcome !== "cancelled") {
         failedCells.push(cell);
+      }
+
+      if (ci + 1 === DENSITY_PROBE_TILES) {
+        const finer = densityReplan(plan, params.lat, params.lon, params.radius, params.zoom, zoomBump, probeSaturated);
+        if (finer) {
+          zoomBump++;
+          log.info(
+            `Dense area: first ${DENSITY_PROBE_TILES} tiles saturated at z${gridZoom}; ` +
+            `re-planning at z${finer.gridZoom} (${baseCells.length} → ${finer.cells.length} tiles)`
+          );
+          plan = finer;
+          gridZoom = plan.gridZoom;
+          cellSize = plan.cellSizeKm;
+          baseCells = plan.cells;
+          // The coarse probe tiles are re-covered by the finer plan.
+          hotCells = [];
+          failedCells = [];
+          probeSaturated = 0;
+          blocksInWindow = 0;
+          tileSeq = 0;
+          emitPlan(true);
+          ci = -1; // restart the breadth pass on the new plan
+          await pace();
+          continue;
+        }
       }
       if (ci < baseCells.length - 1) await pace();
     }
