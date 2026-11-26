@@ -4,7 +4,7 @@
  * Manages Playwright browser lifecycle, concurrency, timeout, and cancellation.
  */
 import { chromium, Browser, BrowserContext, Page } from "playwright";
-import { hasSystemChrome, identityContextOptions, launchBrowser, parseProxy, redactProxy, type LaunchedBrowser } from "./browser";
+import { hasSystemChrome, launchBrowser, parseProxy, redactProxy, type LaunchedBrowser } from "./browser";
 import fs from "fs";
 import path from "path";
 import { Entry, parseSearchResults, filterAndSortWithinRadius } from "./entry";
@@ -20,6 +20,7 @@ import {
   type SearchTransportKind,
 } from "./cell-search";
 import { TileLog } from "./tile-log";
+import { IdentityPool } from "./identity";
 import { fetchPlaceDetails } from "./place-job";
 import { extractEmailsFromWebsite } from "./email-job";
 import { scrapeWebsiteData } from "./website-scraper";
@@ -123,6 +124,7 @@ export class ScraperEngine {
     const tileLog = new TileLog(path.join(this.dataFolder, `${jobId}.tiles.jsonl`));
     const transportKind = resolveTransport(data.search_transport);
     let browser: Browser | null = null;
+    let identities: IdentityPool | null = null;
     let failureReason: string | null = null;
 
     log.info(`Job ${jobId} starting: ${data.keywords?.length ?? 0} keywords`);
@@ -166,6 +168,9 @@ export class ScraperEngine {
       log.info(`Browser: ${launched.flavor} · UA ${launched.userAgent}`);
       this.emit("scrape:browser", { jobId, flavor: launched.flavor, version: launched.browser.version() });
       const rotator = new ProxyRotator(proxies);
+      // One persistent identity (context + cookies) per exit IP, reused across
+      // keywords and restored across jobs.
+      identities = new IdentityPool(path.join(this.dataFolder, "..", "identities"), data.lang || "en");
 
       const keywords: string[] = data.keywords || [];
       const hl = data.lang || "en";
@@ -212,12 +217,7 @@ export class ScraperEngine {
           // with the client hints and engine features Google can observe.
           const contextProxy = rotator.next();
           if (contextProxy) log.info(`Keyword "${keyword}" via proxy ${redactProxy(contextProxy)}`);
-          const context = await browser.newContext(
-            identityContextOptions(launched, {
-              locale: hl,
-              ...(contextProxy ? { proxy: parseProxy(contextProxy) } : {}),
-            })
-          );
+          const context = await identities.get(launched, contextProxy);
 
           const page = await context.newPage();
 
@@ -252,7 +252,8 @@ export class ScraperEngine {
             { extractEmail, fastMode, deadline, abortController, monitorReviews, dateFilter }
           );
 
-          await context.close().catch(() => {});
+          await page.close().catch(() => {});
+          await identities.save();
         } catch (err) {
           // A hard block applies to the whole identity, not just this keyword:
           // fail the job with a reason instead of moving on and reporting
@@ -269,6 +270,7 @@ export class ScraperEngine {
             log.warn(`Browser crash on keyword "${keyword}" — relaunching (resuming at keyword ${ki + 1}/${keywords.length})`);
             this.emit("scrape:blocked", { jobId, keyword, reason: "browser-crash" });
             await browser.close().catch(() => {});
+            identities.reset();
             launched = await launchBrowser({ proxy: launchProxy });
             browser = launched.browser;
           }
@@ -310,6 +312,7 @@ export class ScraperEngine {
       }
     } finally {
       await tileLog.flush();
+      await identities?.saveAndCloseAll();
       if (browser) {
         await browser.close().catch(() => {});
       }
