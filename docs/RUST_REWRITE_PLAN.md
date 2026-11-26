@@ -37,8 +37,17 @@ Principles (each one comes from evidence below):
   ~1.0–1.3 s per search, both on `www.google.com/search?tbm=map`.
 - `!7i100` **does** return 100 results per request.
 - **Every** z16 tile in central Dubai saturated, so base zoom must adapt to density.
-- ~0.6 MB decoded JSON per search (wire size is smaller because of gzip; not yet measured).
+- ~0.5–0.7 MB decoded JSON per search, **~36–70 KB gzip-estimated** (≈ proxy-billed bytes).
+  1,000 tiles ≈ 50 MB ≈ $0.05–0.40 of residential proxy traffic. Search is cheap; browser
+  page loads (place details) are the expensive part.
+- Place details via the browser: **~4.5 s per place** (Patchright + system Chrome).
 - The fingerprint theory is **not confirmed** at this rate. The block threshold is still unknown.
+
+### 1.1b Fingerprint check (`npm run probe -- --fingerprint`)
+| Browser | sec-ch-ua brands | plugins | window.chrome | Verdict |
+|---|---|---|---|---|
+| Bundled headless shell (what v2.4 shipped) | **"HeadlessChrome" 151** | 0 | no | announces automation |
+| System Chrome 158 (Playwright or Patchright) | "Google Chrome" 158 | 5 | yes | clean |
 
 ### 1.2 How Google detects automation (research)
 - **BotGuard** checks `navigator.webdriver`, `window.chrome` props, automation leftovers,
@@ -81,16 +90,16 @@ Principles (each one comes from evidence below):
 | 11 | Cancel ignored during cooldowns | ✅ abortable sleeps |
 | 12 | No Stop button; partial results unreachable | ✅ Stop in live panel; results for any finished job |
 | 13 | Results viewer breaks on multi-line CSV fields | ⏳ Phase 2 (read from SQLite) |
-| 14 | Preset silently overrides the user's zoom; preview ≠ reality | ⏳ Phase 1 |
-| 15 | SOCKS5 proxies rejected; `user:pass@` auth broken | ⏳ Phase 1 |
-| 16 | Preview grid = up to 2000 SVG rectangles (laggy) | ✅ live layer uses canvas; ⏳ preview too |
+| 14 | Preset silently overrides the user's zoom; preview ≠ reality | ✅ one shared planner |
+| 15 | SOCKS5 proxies rejected; `user:pass@` auth broken | ✅ |
+| 16 | Preview grid = up to 2000 SVG rectangles (laggy) | ✅ canvas |
 | 17 | Lead count inflated by duplicates | ✅ counts unique |
-| 18 | **UA pool contradicts the engine** (Chrome 127–131 + Safari/Edge/Opera UAs on a newer Chromium) | ⏳ Phase 1 |
-| 19 | **Launches `chromium_headless_shell`**, the most detectable mode, plus `--no-sandbox` | ⏳ Phase 1 |
-| 20 | Plain Playwright (CDP `Runtime.enable` leak, injected globals) | ⏳ Phase 1 (Patchright) |
-| 21 | Fresh browser context per keyword (cold, cookieless identity each time) | ⏳ Phase 1 |
+| 18 | **UA pool contradicts the engine** (Chrome 127–131 + Safari/Edge/Opera UAs on a newer Chromium) | ✅ honest UA |
+| 19 | **Launches `chromium_headless_shell`**, the most detectable mode, plus `--no-sandbox` | ✅ system Chrome first |
+| 20 | Plain Playwright (CDP `Runtime.enable` leak, injected globals) | ✅ Patchright |
+| 21 | Fresh browser context per keyword (cold, cookieless identity each time) | ✅ IdentityPool |
 | 22 | Place details open every place page in a browser (BotGuard exposure, slowest step) | ⏳ Phase 2 |
-| 23 | Every dense-city base tile saturates at z16 | ⏳ Phase 1 (density-adaptive zoom) |
+| 23 | Every dense-city base tile saturates at z16 | ✅ density-adaptive zoom |
 
 ---
 
@@ -104,7 +113,7 @@ Principles (each one comes from evidence below):
 - Transport switch (`api` | `page`) + `npm run probe` A/B CLI.
 - **Remaining:** run the app end to end (`npm ci && npm run dev`) and commit.
 
-### Phase 1 — Stealth hygiene (TypeScript, ~1–2 days) ⏳
+### Phase 1 — Stealth hygiene (TypeScript) ✅ except the block-threshold probe
 Quick, low-risk fixes to problems we created ourselves.
 1. **One honest identity per session (#18):** delete the UA pool. Use the browser's own UA
    with `Headless` removed, and set `locale`/`Accept-Language` and timezone to match the

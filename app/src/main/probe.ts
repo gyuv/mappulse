@@ -112,9 +112,12 @@ async function main(): Promise<void> {
   const records: Record<SearchTransportKind, TileLogRecord[]> = { api: [], page: [] };
   const consecutive: Record<SearchTransportKind, number> = { api: 0, page: 0 };
   const stopped = new Set<SearchTransportKind>();
+  // Estimated compressed size (what a proxy bills). Google serves gzip/brotli;
+  // gzip-level-6 of the decoded body is a close, slightly pessimistic proxy.
+  const gzipTotals: Record<SearchTransportKind, number> = { api: 0, page: 0 };
 
   console.log(`\n${cells.length} tiles · "${keyword}" @ ${lat},${lon} r=${radius}m · ${kinds.join(" vs ")} · delay ${delayMs}ms\n`);
-  console.log("tile  transport  outcome        http   results  bytes     ms");
+  console.log("tile  transport  outcome        http   results  bytes     ~gzip    ms");
 
   for (let i = 0; i < cells.length; i++) {
     const active = kinds.filter((k) => !stopped.has(k));
@@ -125,9 +128,11 @@ async function main(): Promise<void> {
     const kind = active[i % active.length]!;
     const cell = cells[i]!;
     const res = await searchCell(transports.get(kind)!, {
-      keyword, lat: cell.lat, lon: cell.lon, zoom, hl, maxRetries: 0, timeoutMs: 20000,
+      keyword, lat: cell.lat, lon: cell.lon, zoom, hl, maxRetries: 0, timeoutMs: 20000, measureGzip: true,
     });
     const a = res.attempts[0]!;
+    const gz = a.gzipBytes ?? 0;
+    gzipTotals[kind] += gz;
     const rec: TileLogRecord = {
       ts: new Date().toISOString(), jobId: "probe", keyword, tile: i + 1, phase: "base", depth: 0,
       lat: cell.lat, lon: cell.lon, zoom, transport: kind, outcome: res.outcome,
@@ -138,7 +143,7 @@ async function main(): Promise<void> {
     fs.appendFileSync(outFile, JSON.stringify(rec) + "\n");
     console.log(
       `${String(i + 1).padStart(4)}  ${kind.padEnd(9)}  ${res.outcome.padEnd(13)}  ${String(a.status).padStart(4)}  ` +
-      `${String(res.entries.length).padStart(7)}  ${String(a.bytes).padStart(7)}  ${String(a.latencyMs).padStart(5)}` +
+      `${String(res.entries.length).padStart(7)}  ${String(a.bytes).padStart(7)}  ${String(gz).padStart(7)}  ${String(a.latencyMs).padStart(5)}` +
       (a.detail ? `  ${a.detail.slice(0, 60)}` : "")
     );
 
@@ -160,7 +165,8 @@ async function main(): Promise<void> {
     console.log(
       `${kind.padEnd(5)} tiles ${s.tiles}  outcomes ${JSON.stringify(s.byOutcome)}  ` +
       `first block at tile ${s.firstBlockAtTile ?? "never"}  results ${results}  ` +
-      `avg ${s.avgLatencyMs}ms  ${(s.bytes / 1024).toFixed(0)} KB`
+      `avg ${s.avgLatencyMs}ms  ${(s.bytes / 1024).toFixed(0)} KB decoded, ` +
+      `~${(gzipTotals[kind] / 1024).toFixed(0)} KB gzip-estimated (≈ proxy-billed bytes)`
     );
   }
   console.log(`\nPer-tile log: ${outFile}`);

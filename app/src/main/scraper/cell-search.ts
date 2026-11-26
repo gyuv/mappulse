@@ -16,6 +16,7 @@
  *
  * Deliberately has no Electron imports so the standalone probe CLI can use it.
  */
+import zlib from "zlib";
 import type { APIRequestContext, Page } from "patchright";
 import { parseSearchResults, type Entry } from "./entry";
 import { buildSearchUrl, MAX_RESULTS_PER_SEARCH } from "./search-job";
@@ -219,6 +220,8 @@ export interface CellAttemptLog {
   outcome: CellOutcome;
   status: number;
   bytes: number;
+  /** gzip size of the body, ≈ bytes a proxy bills (only with measureGzip). */
+  gzipBytes?: number;
   latencyMs: number;
   results: number;
   detail?: string;
@@ -247,6 +250,8 @@ export interface CellSearchOptions {
   onWait?: (ms: number, reason: CellOutcome) => void;
   /** Search origin; defaults to SEARCH_ORIGIN (must match the warmed page for "page"). */
   origin?: string;
+  /** Record gzip size per attempt (CPU cost; for the probe, not production scans). */
+  measureGzip?: boolean;
 }
 
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -302,6 +307,7 @@ export async function searchCell(transport: SearchTransport, o: CellSearchOption
       outcome: cls.outcome,
       status: res?.status ?? 0,
       bytes: res?.body.length ?? 0,
+      ...(o.measureGzip && res ? { gzipBytes: zlib.gzipSync(res.body).length } : {}),
       latencyMs: Date.now() - started,
       results: cls.entries.length,
       detail: cls.detail,
