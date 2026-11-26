@@ -24,7 +24,7 @@
  */
 import fs from "fs";
 import path from "path";
-import type { BrowserContext } from "playwright";
+import type { BrowserContext } from "patchright";
 import {
   identityContextOptions,
   inspectFingerprint,

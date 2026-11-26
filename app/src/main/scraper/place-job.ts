@@ -2,7 +2,7 @@
  * Place job — navigates to a Google Maps place URL, extracts APP_INITIALIZATION_STATE,
  * and optionally fetches reviews.
  */
-import type { Page } from "playwright";
+import type { Page } from "patchright";
 import { Entry, entryFromJson, extractReviewsFromRpcPage, Review } from "./entry";
 import { fetchReviewsWithFallback, type ReviewDateFilter } from "./reviews";
 
@@ -83,7 +83,10 @@ async function extractJson(page: Page): Promise<string | null> {
   const maxRetries = 2;
   for (let attempt = 0; attempt < maxRetries; attempt++) {
     try {
-      const result = await page.evaluate(EXTRACT_JS, { timeout: 30000 });
+      // APP_INITIALIZATION_STATE is a page global, so this must run in the
+      // page's main world. Patchright evaluates in an isolated world by
+      // default (that's how it avoids the Runtime.enable leak).
+      const result: unknown = await page.evaluate(EXTRACT_JS, undefined, undefined, false);
       if (result && typeof result === "string" && result.length > 0) {
         return result;
       }

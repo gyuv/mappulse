@@ -11,7 +11,7 @@
  * Strategy: visit the homepage, then crawl up to 3 internal "contact-type"
  * pages (/contact, /about, etc.) where emails and phones are most likely.
  */
-import type { Page } from "playwright";
+import type { Page } from "patchright";
 import { moduleLogger } from "../logger";
 import type { Person } from "./entry";
 

@@ -14,7 +14,7 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
-import type { BrowserContext } from "playwright";
+import type { BrowserContext } from "patchright";
 import { identityContextOptions, parseProxy, type LaunchedBrowser } from "./browser";
 
 export function identityKey(proxyRaw: string | null): string {

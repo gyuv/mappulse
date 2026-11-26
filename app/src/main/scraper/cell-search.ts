@@ -16,7 +16,7 @@
  *
  * Deliberately has no Electron imports so the standalone probe CLI can use it.
  */
-import type { APIRequestContext, Page } from "playwright";
+import type { APIRequestContext, Page } from "patchright";
 import { parseSearchResults, type Entry } from "./entry";
 import { buildSearchUrl, MAX_RESULTS_PER_SEARCH } from "./search-job";
 

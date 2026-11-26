@@ -39,7 +39,8 @@ const CDN = "https://cdn.playwright.dev/builds/cft";
 // Read the exact Chromium build Playwright expects.
 const browsersJson = JSON.parse(
   await fs.readFile(
-    path.join(root, "node_modules/playwright-core/browsers.json"),
+    // Patchright (patched Playwright) pins its own Chromium build.
+    path.join(root, "node_modules/patchright-core/browsers.json"),
     "utf-8",
   ),
 );

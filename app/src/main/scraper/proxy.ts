@@ -2,7 +2,7 @@
  * Proxy utilities — health-checking, rotation and randomized pacing.
  * Ported from desktop/proxy.go.
  */
-import { request } from "playwright";
+import { request } from "patchright";
 import { parseProxy, type ProxyConfig } from "./browser";
 
 

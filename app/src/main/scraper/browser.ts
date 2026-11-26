@@ -16,7 +16,7 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { chromium, type Browser, type BrowserContextOptions, type LaunchOptions, type Page } from "playwright";
+import { chromium, type Browser, type BrowserContextOptions, type LaunchOptions, type Page } from "patchright";
 
 export type BrowserFlavor = "system-chrome" | "chromium" | "headless-shell";
 

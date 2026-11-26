@@ -11,7 +11,7 @@ directories:
 files:
   - dist/**/*
   - node_modules/**/*
-  - "!node_modules/playwright/.local-browsers/**/*"
+  - "!node_modules/patchright/.local-browsers/**/*"
 win:
   target:
     - target: nsis

@@ -3,7 +3,7 @@
  * search → place details → email extraction → CSV output.
  * Manages Playwright browser lifecycle, concurrency, timeout, and cancellation.
  */
-import { chromium, Browser, BrowserContext, Page } from "playwright";
+import { chromium, Browser, BrowserContext, Page } from "patchright";
 import { hasSystemChrome, launchBrowser, parseProxy, redactProxy, type LaunchedBrowser } from "./browser";
 import fs from "fs";
 import path from "path";

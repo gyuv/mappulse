@@ -206,7 +206,7 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
     const win = getWindow();
     emit(win, "playwright:installing", null);
     try {
-      await execFileAsync("npx", ["playwright", "install", "chromium"], { timeout: 300000 });
+      await execFileAsync("npx", ["patchright", "install", "chromium"], { timeout: 300000 });
       emit(win, "playwright:installed", null);
       log.info("Playwright browsers installed");
     } catch (err: unknown) {

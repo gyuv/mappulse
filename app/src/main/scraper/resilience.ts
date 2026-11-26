@@ -4,7 +4,7 @@
  * with the real engine is itself a bot signal. See scraper/browser.ts.) Keeps long scraping jobs alive when
  * Google pushes back with CAPTCHAs or consent walls.
  */
-import type { Page } from "playwright";
+import type { Page } from "patchright";
 import { moduleLogger } from "../logger";
 
 const log = moduleLogger("resilience");
