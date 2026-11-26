@@ -148,3 +148,37 @@ function clampCosLat(v: number): number {
   }
   return v;
 }
+
+/** Approximate ground distance in km between two points (equirectangular). */
+export function distanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const meanLat = ((lat1 + lat2) / 2) * (Math.PI / 180);
+  const dx = (lon2 - lon1) * KM_PER_DEGREE_LAT * Math.cos(meanLat);
+  const dy = (lat2 - lat1) * KM_PER_DEGREE_LAT;
+  return Math.sqrt(dx * dx + dy * dy);
+}
+
+/**
+ * Keep only cells whose square footprint can intersect the search circle, and
+ * order them centre-outwards.
+ *
+ * - The bounding-box grid wastes ~21% of searches on the corners outside the
+ *   circle, whose results the radius filter then throws away.
+ * - Centre-first ordering means the densest, most relevant tiles are scanned
+ *   first. The early block check also no longer runs on corner tiles (sea,
+ *   desert), which are legitimately empty.
+ */
+export function clipAndOrderCells<T extends GridCell>(
+  cells: T[],
+  centerLat: number,
+  centerLon: number,
+  radiusM: number,
+  cellSizeKm: number
+): T[] {
+  const radiusKm = radiusM / 1000;
+  const halfDiagKm = (cellSizeKm * Math.SQRT2) / 2;
+  return cells
+    .map((c) => ({ c, d: distanceKm(centerLat, centerLon, c.lat, c.lon) }))
+    .filter(({ d }) => d <= radiusKm + halfDiagKm)
+    .sort((a, b) => a.d - b.d)
+    .map(({ c }) => c);
+}

@@ -7,7 +7,18 @@ import { chromium, Browser, BrowserContext, Page } from "playwright";
 import fs from "fs";
 import path from "path";
 import { Entry, parseSearchResults, filterAndSortWithinRadius } from "./entry";
-import { buildSearchUrl, MAX_RESULTS_PER_SEARCH } from "./search-job";
+import { MAX_RESULTS_PER_SEARCH } from "./search-job";
+import {
+  apiTransport,
+  BLOCK_OUTCOMES,
+  pageTransport,
+  searchCell,
+  sleep,
+  type CellOutcome,
+  type SearchTransport,
+  type SearchTransportKind,
+} from "./cell-search";
+import { TileLog } from "./tile-log";
 import { fetchPlaceDetails } from "./place-job";
 import { extractEmailsFromWebsite } from "./email-job";
 import { scrapeWebsiteData } from "./website-scraper";
@@ -21,11 +32,11 @@ import type { ReviewStore } from "../store/reviews";
 import {
   boundingBoxFromCenter,
   cellSizeKmForZoom,
+  clipAndOrderCells,
   generateCellsCapped,
   subdivideCell,
   type SearchCell,
 } from "./grid";
-import type { APIRequestContext, APIResponse } from "playwright";
 import type { JobStore, JobRecord } from "../store/jobs";
 import { moduleLogger } from "../logger";
 
@@ -64,6 +75,24 @@ function isBrowserCrash(err: unknown, browser: Browser | null): boolean {
   );
 }
 
+/**
+ * Thrown when Google is refusing this identity outright (every recent tile was
+ * a 429 / captcha / block page). Unlike other per-keyword errors it must
+ * propagate and fail the job with a reason, rather than be swallowed and
+ * reported as "completed, 0 results".
+ */
+export class BlockedError extends Error {
+  constructor(public readonly reason: CellOutcome, message: string) {
+    super(message);
+    this.name = "BlockedError";
+  }
+}
+
+function resolveTransport(fromJob: unknown): SearchTransportKind {
+  const v = String(fromJob || process.env.GMAPS_SEARCH_TRANSPORT || "api").toLowerCase();
+  return v === "page" ? "page" : "api";
+}
+
 export class ScraperEngine {
   private dataFolder: string;
   private emit: EmitFn;
@@ -97,6 +126,8 @@ export class ScraperEngine {
     this.running.set(jobId, { abortController });
 
     const csvPath = path.join(this.dataFolder, `${jobId}.csv`);
+    const tileLog = new TileLog(path.join(this.dataFolder, `${jobId}.tiles.jsonl`));
+    const transportKind = resolveTransport(data.search_transport);
     let browser: Browser | null = null;
     let failureReason: string | null = null;
 
@@ -202,6 +233,7 @@ export class ScraperEngine {
             // cap and extract everything in the area (not just the first 20).
             entries = await this.runGridSearch(page, keyword, {
               lat, lon, zoom, radius, hl, jobId, deadline, abortController,
+              transportKind, tileLog,
             });
           } else {
             entries = await this.runNormalSearch(page, keyword, {
@@ -226,6 +258,10 @@ export class ScraperEngine {
 
           await context.close().catch(() => {});
         } catch (err) {
+          // A hard block applies to the whole identity, not just this keyword:
+          // fail the job with a reason instead of moving on and reporting
+          // "completed" with 0 results.
+          if (err instanceof BlockedError) throw err;
           log.warn(`Keyword "${keyword}" failed:`, err);
 
           // Browser crash recovery: if Chromium itself died (OOM, sandbox
@@ -254,7 +290,9 @@ export class ScraperEngine {
       }
     } catch (err: unknown) {
       let message = err instanceof Error ? err.message : "Scraping failed";
-      if (message.includes("Executable doesn't exist")) {
+      if (err instanceof BlockedError) {
+        failureReason = err.reason === "rate_limited" ? "rate-limited" : err.reason === "html" ? "html-block" : "captcha";
+      } else if (message.includes("Executable doesn't exist")) {
         message =
           "Playwright browsers are not installed. Open Settings → Playwright Browsers and click Install Now, then try again.";
         failureReason = "browser-missing";
@@ -274,6 +312,7 @@ export class ScraperEngine {
         this.emit("scrape:error", message);
       }
     } finally {
+      await tileLog.flush();
       if (browser) {
         await browser.close().catch(() => {});
       }
@@ -465,20 +504,18 @@ export class ScraperEngine {
    * Adaptive grid search: the only way to pull a large number of leads out of
    * Google Maps.
    *
-   * A single Google search caps at ~100 results no matter how you page it
-   * (there is no working offset cursor). So we split the target circle into a
-   * grid of overlapping cells and run one search per cell, then merge and
-   * dedupe. This is the same strategy the gosom Go scraper uses to reach
-   * thousands of results per keyword.
+   * A single Google search is capped, so we split the target circle into a
+   * grid of overlapping cells, run one search per cell, then merge and dedupe.
    *
-   * Two phases:
-   *   1. Breadth - search every base grid cell once, so the whole radius is
-   *                covered even if we later run out of time.
-   *   2. Refine  - any cell that came back at the ~100 cap is "saturated"
-   *                (more businesses hidden there). Subdivide it into 4
-   *                higher-zoom sub-cells and re-search, recursively, bounded by
-   *                depth, a total search budget, and the job deadline. This
-   *                recovers leads that Google truncated in dense clusters.
+   * Phases:
+   *   1. Breadth — every base cell once, centre-outwards, circle-clipped.
+   *   2. Retry   — cells that failed (block / network / consent) get one more
+   *                try at the end instead of silently becoming coverage holes.
+   *   3. Refine  — saturated cells are split into 4 higher-zoom sub-cells,
+   *                recursively, bounded by depth, budget and deadline.
+   *
+   * Every tile emits `scrape:tile` (scanning → outcome) and is appended to
+   * `<jobId>.tiles.jsonl` with status, bytes, latency and attempts.
    */
   private async runGridSearch(
     page: Page,
@@ -486,263 +523,200 @@ export class ScraperEngine {
     params: {
       lat: number; lon: number; zoom: number; radius: number; hl: string;
       jobId: string; deadline: number; abortController: AbortController;
+      transportKind: SearchTransportKind; tileLog: TileLog;
     }
   ): Promise<Entry[]> {
-    const MAX_CELLS = 2000;       // base grid cap — dense grids are key to high yield
-    const MAX_SEARCHES = 3000;    // total search budget across both phases
-    const MAX_REFINE_DEPTH = 3;   // subdivide at most 3 levels (zoom +3)
-    const MIN_CELL_KM = 0.2;      // don't subdivide below ~200m cells
+    const MAX_CELLS = 2000;
+    const MAX_SEARCHES = 3000;
+    const MAX_REFINE_DEPTH = 3;
+    const MIN_CELL_KM = 0.2;
+    const EARLY_BLOCK_WINDOW = 5;        // first N tiles all blocked → stop
+    const MAX_CONSECUTIVE_BLOCKS = 8;    // N blocked tiles in a row → stop
+    const signal = params.abortController.signal;
 
-    // Boost the grid zoom above the user's display zoom. Higher zoom = smaller
-    // viewport per search = less overlap waste and more unique results per cell.
-    // Minimum zoom 16 ensures cells are small enough for urban density.
     const gridZoom = Math.max(params.zoom + 1, 16);
-
     const bbox = boundingBoxFromCenter(params.lat, params.lon, params.radius);
     const cellSize = cellSizeKmForZoom(params.lat, gridZoom);
-    const baseCells = generateCellsCapped(bbox, cellSize, MAX_CELLS);
+    const baseCells = clipAndOrderCells(
+      generateCellsCapped(bbox, cellSize, MAX_CELLS),
+      params.lat, params.lon, params.radius, cellSize
+    );
+
+    const transport: SearchTransport =
+      params.transportKind === "page"
+        ? pageTransport(page, params.hl)
+        : apiTransport(page.context().request, page, params.hl);
+    await transport.warmUp().catch((err) => log.warn("Warm-up failed:", err));
 
     log.info(
-      `Adaptive grid search "${keyword}": ${baseCells.length} base cells ` +
-      `(cellSize ${cellSize.toFixed(2)}km, radius ${params.radius}m, gridZoom ${gridZoom})`
+      `Adaptive grid search "${keyword}": ${baseCells.length} cells ` +
+      `(cellSize ${cellSize.toFixed(2)}km, radius ${params.radius}m, gridZoom ${gridZoom}, transport ${transport.kind})`
     );
     this.emit("scrape:grid", {
       jobId: params.jobId,
       keyword,
       totalCells: baseCells.length,
+      cellSizeKm: cellSize,
+      transport: transport.kind,
+      cells: baseCells.map((c, i) => ({ tile: i + 1, lat: c.lat, lon: c.lon, zoom: gridZoom, sizeKm: cellSize })),
     });
 
     const all: Entry[] = [];
-    const request = page.context().request;
+    const seenHere = new Set<string>();
     let searches = 0;
-    let throttleCount = 0;
+    let tileSeq = 0;
+    let consecutiveBlocks = 0;
+    let blocksInWindow = 0;
+    let slowdown = 0; // grows with block outcomes, decays with clean ones
     const hotCells: SearchCell[] = [];
+    const failedCells: SearchCell[] = [];
 
     const shouldStop = (): boolean =>
-      params.abortController.signal.aborted ||
-      Date.now() > params.deadline ||
-      searches >= MAX_SEARCHES;
+      signal.aborted || Date.now() > params.deadline || searches >= MAX_SEARCHES;
 
-    // Adaptive pacing: base delay increases when Google throttles us.
-    const pace = (): Promise<void> => {
-      const baseMin = 300 + throttleCount * 200;
-      const baseMax = 800 + throttleCount * 400;
-      return new Promise((resolve) => setTimeout(resolve, randomDelay(baseMin, baseMax)));
-    };
+    const pace = (): Promise<void> =>
+      sleep(randomDelay(300 + slowdown * 300, 800 + slowdown * 600), signal);
 
-    // Keep only businesses inside the user's circle (nearest first) and report.
-    const record = (raw: Entry[]): void => {
-      const filtered = filterAndSortWithinRadius(
-        raw, params.lat, params.lon, params.radius
-      );
-      all.push(...filtered);
+    const scan = async (
+      cell: SearchCell,
+      phase: "base" | "refine" | "retry",
+      depth: number
+    ): Promise<{ outcome: CellOutcome; results: number }> => {
+      const tile = ++tileSeq;
+      this.emit("scrape:tile", {
+        jobId: params.jobId, keyword, tile, phase, depth,
+        lat: cell.lat, lon: cell.lon, zoom: cell.zoom, sizeKm: cell.sizeKm,
+        status: "scanning",
+      });
+
+      const res = await searchCell(transport, {
+        keyword, lat: cell.lat, lon: cell.lon, zoom: cell.zoom, hl: params.hl,
+        signal,
+        blockCooldownMs: blockCooldownMs(),
+        onWait: (ms, reason) =>
+          this.emit("scrape:blocked", { jobId: params.jobId, keyword, tile, reason, waitMs: ms }),
+      });
+      searches++;
+
+      const inCircle = filterAndSortWithinRadius(res.entries, params.lat, params.lon, params.radius);
+      let newResults = 0;
+      for (const e of inCircle) {
+        const key = e.dataId || e.link || e.title + e.latitude + e.longitude;
+        if (!seenHere.has(key)) {
+          seenHere.add(key);
+          all.push(e);
+          newResults++;
+        }
+      }
+
+      if (BLOCK_OUTCOMES.has(res.outcome)) {
+        consecutiveBlocks++;
+        slowdown = Math.min(slowdown + 1, 10);
+      } else if (res.outcome === "ok" || res.outcome === "empty") {
+        consecutiveBlocks = 0;
+        slowdown = Math.max(0, slowdown - 0.25);
+      }
+
+      params.tileLog.append({
+        ts: new Date().toISOString(), jobId: params.jobId, keyword, tile, phase, depth,
+        lat: cell.lat, lon: cell.lon, zoom: cell.zoom, transport: transport.kind,
+        outcome: res.outcome, results: res.entries.length, newResults,
+        attempts: res.attempts, failureSample: res.failureSample?.slice(0, 500),
+      });
+      const lastAttempt = res.attempts[res.attempts.length - 1];
+      this.emit("scrape:tile", {
+        jobId: params.jobId, keyword, tile, phase, depth,
+        lat: cell.lat, lon: cell.lon, zoom: cell.zoom, sizeKm: cell.sizeKm,
+        status: res.outcome,
+        results: res.entries.length,
+        newResults,
+        attempts: res.attempts.length,
+        httpStatus: lastAttempt?.status ?? 0,
+        detail: lastAttempt?.detail,
+        saturated: res.entries.length >= MAX_RESULTS_PER_SEARCH,
+      });
       this.emit("scrape:progress", {
-        jobId: params.jobId,
-        keyword,
-        cellsDone: searches,
-        totalCells: baseCells.length,
+        jobId: params.jobId, keyword,
+        cellsDone: searches, totalCells: baseCells.length,
         entriesFound: all.length,
       });
+      log.info(
+        `[${phase}] tile ${tile} z${cell.zoom}: ${res.outcome} ` +
+        `${res.entries.length} results (${newResults} new), ${res.attempts.length} attempt(s)`
+      );
+
+      if (consecutiveBlocks >= MAX_CONSECUTIVE_BLOCKS) {
+        throw new BlockedError(
+          res.outcome,
+          `Google is blocking this connection: ${consecutiveBlocks} tiles in a row returned ${res.outcome}. ` +
+          `Wait at least an hour or use proxies.`
+        );
+      }
+      return { outcome: res.outcome, results: res.entries.length };
     };
 
-    // ── Phase 1: breadth — cover every base cell once ────────────────────
-    let consecutiveEmpty = 0;
-    let totalResults = 0;
-    const EARLY_ABORT_THRESHOLD = 5; // after this many cells, check for total failure
-
+    // ── Phase 1: breadth ────────────────────────────────────────────────
     for (let ci = 0; ci < baseCells.length; ci++) {
       if (shouldStop()) break;
-      const cell = baseCells[ci]!;
+      const c = baseCells[ci]!;
+      const cell: SearchCell = { lat: c.lat, lon: c.lon, zoom: gridZoom, sizeKm: cellSize };
+      const { outcome, results } = await scan(cell, "base", 0);
 
-      const raw = await this.searchCellRaw(
-        request, keyword, cell.lat, cell.lon, gridZoom, params.hl
-      );
-      searches++;
-      totalResults += raw.length;
-
-      // Throttle heuristic: in an urban area, 3+ consecutive empty cells
-      // likely means Google is suppressing results. Back off harder.
-      if (raw.length === 0) {
-        consecutiveEmpty++;
-        if (consecutiveEmpty >= 3) throttleCount = Math.min(throttleCount + 1, 10);
-      } else {
-        consecutiveEmpty = 0;
-      }
-
-      // Early termination: if the first N cells ALL returned 0 results,
-      // Google is almost certainly blocking us. Stop immediately instead
-      // of burning 30 minutes on the remaining cells.
-      if (ci + 1 >= EARLY_ABORT_THRESHOLD && totalResults === 0) {
-        log.warn(
-          `Grid search "${keyword}" aborted: first ${EARLY_ABORT_THRESHOLD} cells ` +
-          `all returned 0 results — Google is likely blocking requests.`
+      if (ci < EARLY_BLOCK_WINDOW && BLOCK_OUTCOMES.has(outcome)) blocksInWindow++;
+      if (ci + 1 === EARLY_BLOCK_WINDOW && blocksInWindow === EARLY_BLOCK_WINDOW) {
+        this.emit("scrape:blocked", { jobId: params.jobId, keyword, reason: outcome, cellsChecked: ci + 1 });
+        throw new BlockedError(
+          outcome,
+          `Google blocked the first ${EARLY_BLOCK_WINDOW} searches (${outcome}). Wait at least an hour or use proxies.`
         );
-        this.emit("scrape:blocked", {
-          jobId: params.jobId,
-          keyword,
-          reason: "all-empty",
-          cellsChecked: ci + 1,
-        });
-        // Throw to fail the job with the "all-empty" reason
-        throw new Error("Google blocked all requests — first 5 cells returned 0 results");
       }
 
-      if (raw.length >= MAX_RESULTS_PER_SEARCH) {
-        // Saturated: Google truncated this cell, so there are more businesses
-        // here than we saw. Queue it for refinement.
-        hotCells.push({ lat: cell.lat, lon: cell.lon, zoom: gridZoom, sizeKm: cellSize });
+      if (outcome === "ok" && results >= MAX_RESULTS_PER_SEARCH) {
+        hotCells.push(cell);
+      } else if (outcome !== "ok" && outcome !== "empty" && outcome !== "cancelled") {
+        failedCells.push(cell);
       }
-      record(raw);
-      log.info(
-        `Grid cell ${ci + 1}/${baseCells.length}: ${raw.length} results` +
-        (raw.length >= MAX_RESULTS_PER_SEARCH ? " (saturated)" : "")
-      );
       if (ci < baseCells.length - 1) await pace();
     }
 
-    // ── Phase 2: refine — subdivide saturated cells to recover overflow ──
+    // ── Phase 2: retry failed cells once ────────────────────────────────
+    if (failedCells.length > 0 && !shouldStop()) {
+      log.info(`Retrying ${failedCells.length} failed cell(s)...`);
+      for (const cell of failedCells) {
+        if (shouldStop()) break;
+        await pace();
+        await scan(cell, "retry", 0);
+      }
+    }
+
+    // ── Phase 3: refine saturated cells ─────────────────────────────────
     if (hotCells.length > 0 && !shouldStop()) {
       log.info(`Refining ${hotCells.length} saturated cell(s) via subdivision...`);
-      const stack: Array<{ cell: SearchCell; depth: number }> =
-        hotCells.map((cell) => ({ cell, depth: 0 }));
-
+      const stack: Array<{ cell: SearchCell; depth: number }> = hotCells.map((cell) => ({ cell, depth: 0 }));
       while (stack.length > 0 && !shouldStop()) {
         const { cell, depth } = stack.pop()!;
-        const subs = subdivideCell(cell);
-        for (const sub of subs) {
+        for (const sub of subdivideCell(cell)) {
           if (shouldStop()) break;
           if (sub.sizeKm < MIN_CELL_KM || depth + 1 > MAX_REFINE_DEPTH) continue;
-
-          const raw = await this.searchCellRaw(
-            request, keyword, sub.lat, sub.lon, sub.zoom, params.hl
-          );
-          searches++;
-          record(raw);
-          log.info(
-            `Refine d${depth + 1} zoom${sub.zoom}: ${raw.length} results` +
-            (raw.length >= MAX_RESULTS_PER_SEARCH ? " (saturated)" : "")
-          );
-          // Still saturated and we can go deeper? Queue another split.
+          await pace();
+          const { outcome, results } = await scan(sub, "refine", depth + 1);
           if (
-            raw.length >= MAX_RESULTS_PER_SEARCH &&
+            outcome === "ok" &&
+            results >= MAX_RESULTS_PER_SEARCH &&
             depth + 1 < MAX_REFINE_DEPTH &&
             sub.sizeKm / 2 >= MIN_CELL_KM
           ) {
             stack.push({ cell: sub, depth: depth + 1 });
           }
-          await pace();
         }
       }
     }
 
     log.info(
-      `Adaptive grid search "${keyword}" done: ${all.length} raw entries from ` +
-      `${searches} searches (${hotCells.length} saturated cells refined)`
+      `Adaptive grid search "${keyword}" done: ${all.length} unique entries from ` +
+      `${searches} searches (${hotCells.length} saturated, ${failedCells.length} retried)`
     );
     return all;
-  }
-
-  /**
-   * Run a single pb search centered on a point at a given zoom and return the
-   * parsed entries WITHOUT radius filtering, so the caller can inspect the raw
-   * count to detect saturation. Uses the context's API request client, which
-   * reuses the browser's cookies and proxy without triggering a navigation
-   * (navigating to the raw pb endpoint makes the browser treat the response as
-   * a download and fail with "Download is starting").
-   */
-  private async searchCellRaw(
-    request: APIRequestContext,
-    keyword: string,
-    lat: number,
-    lon: number,
-    zoom: number,
-    hl: string
-  ): Promise<Entry[]> {
-    const SEARCH_TIMEOUT = 30000;
-    const MAX_RETRIES = 3;
-    const url = buildSearchUrl({
-      query: keyword,
-      lat,
-      lon,
-      zoomLvl: zoom,
-      radius: 0, // unused by buildSearchUrl; radius filtering happens in the caller
-      hl,
-      count: MAX_RESULTS_PER_SEARCH,
-    });
-
-    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-      try {
-        // Hard-bounded request. Playwright's own `timeout` occasionally fails to
-        // abort a stalled socket (one request hung ~15 min until ECONNRESET), so
-        // race it against a timer to guarantee the search loop keeps progressing.
-        const response = await new Promise<APIResponse>((resolve, reject) => {
-          const timer = setTimeout(
-            () => reject(new Error("cell search timed out")),
-            SEARCH_TIMEOUT,
-          );
-          request
-            .get(url, { timeout: SEARCH_TIMEOUT })
-            .then((res) => {
-              clearTimeout(timer);
-              resolve(res);
-            })
-            .catch((err) => {
-              clearTimeout(timer);
-              reject(err);
-            });
-        });
-
-        // 429 / 503 → Google is throttling us. Back off and retry.
-        const status = response.status();
-        if ((status === 429 || status === 503) && attempt < MAX_RETRIES) {
-          const backoff = Math.min(2000 * 2 ** attempt, 15000) + randomDelay(0, 1000);
-          log.warn(`Cell search throttled (HTTP ${status}), retry ${attempt + 1}/${MAX_RETRIES} after ${backoff}ms`);
-          await new Promise((r) => setTimeout(r, backoff));
-          continue;
-        }
-
-        if (!response.ok()) return [];
-        const body = await response.text();
-
-        // Block detection: Google serves HTML block pages (sorry, CAPTCHA,
-        // rate-limit) instead of the expected JSON response. Check for
-        // common block indicators.
-        const isHtml = body.trimStart().startsWith("<!DOCTYPE") || body.trimStart().startsWith("<html");
-        const hasBlockSignals =
-          body.includes("/sorry/") ||
-          body.toLowerCase().includes("unusual traffic") ||
-          body.toLowerCase().includes("captcha") ||
-          body.includes("google.com/recaptcha") ||
-          body.includes(" automated query");
-
-        if (isHtml || hasBlockSignals) {
-          this.emit("scrape:blocked", { keyword, reason: isHtml ? "html-block" : "captcha" });
-          if (attempt < MAX_RETRIES) {
-            await cooldown(blockCooldownMs());
-            continue;
-          }
-          log.warn(`Cell search blocked (${isHtml ? "HTML page" : "block signals"}) after cooldown for "${keyword}"`);
-          return [];
-        }
-
-        const newlineIdx = body.indexOf("\n");
-        if (newlineIdx === -1) return [];
-        const jsonPart = body.slice(newlineIdx + 1);
-        if (!jsonPart.trim()) return [];
-        return parseSearchResults(jsonPart);
-      } catch (err) {
-        // Network-level failure (timeout, ECONNRESET). Retry with backoff.
-        if (attempt < MAX_RETRIES) {
-          const backoff = Math.min(1500 * 2 ** attempt, 12000) + randomDelay(0, 800);
-          log.warn(`Cell search error (attempt ${attempt + 1}/${MAX_RETRIES}):`, err);
-          await new Promise((r) => setTimeout(r, backoff));
-          continue;
-        }
-        log.warn("Cell search failed after retries:", err);
-        return [];
-      }
-    }
-    return [];
   }
 
   /**

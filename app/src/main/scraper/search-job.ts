@@ -17,6 +17,8 @@ export interface MapSearchParams {
    * server-side), so we default to 100 instead of the old 20.
    */
   count?: number;
+  /** Scheme+host to send the search to. Defaults to https://maps.google.com. */
+  origin?: string;
 }
 
 /** Google caps a single search at roughly this many results. */
@@ -33,7 +35,7 @@ export function buildSearchUrl(params: MapSearchParams): string {
     `!7i${count}!8i0!10b1!12m22!1m3!18b1!30b1!34e1!2m3!5m1!6e2!20e3!4b0!10b1!12b1!13b1!16b1` +
     `!17m1!3e1!20m3!5e2!6b1!14b1!46m1!1b0!96b1!19m4!2m3!1i360!2i120!4i8`;
 
-  const url = new URL("https://maps.google.com/search");
+  const url = new URL("/search", params.origin ?? "https://maps.google.com");
   url.searchParams.set("tbm", "map");
   url.searchParams.set("authuser", "0");
   url.searchParams.set("hl", params.hl);
