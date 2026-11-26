@@ -58,6 +58,7 @@ export interface ScrapeRequest {
   delay: number;
   strategy: string;
   monitor_reviews: boolean;
+  search_transport?: "api" | "page";
   reviews_after?: string;
   reviews_before?: string;
 }
@@ -107,6 +108,7 @@ export const api = {
   startScrape: (req: ScrapeRequest): Promise<Job> => callApi((a) => a.startScrape(req)),
   getJobs: (): Promise<Job[]> => callApi((a) => a.getJobs()),
   deleteJob: (id: string): Promise<void> => callApi((a) => a.deleteJob(id)),
+  cancelJob: (id: string): Promise<void> => callApi((a) => a.cancelJob(id)),
   getResults: (jobId: string): Promise<ResultsTable> => callApi((a) => a.getResults(jobId)),
   exportResults: (jobId: string): Promise<string> => callApi((a) => a.exportResults(jobId)),
 
@@ -135,6 +137,7 @@ export type WailsEvent =
   | "scrape:progress"
   | "scrape:entry"
   | "scrape:grid"
+  | "scrape:tile"
   | "proxy:health"
   | "scrape:blocked"
   | "reviews:synced"

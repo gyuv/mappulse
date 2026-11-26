@@ -39,6 +39,8 @@ export interface ScrapeFormState {
   proxies: string;
   strategy: string;
   monitorReviews: boolean;
+  /** "api" = Playwright request (legacy), "page" = fetch inside Chromium. */
+  searchTransport: "api" | "page";
   reviewsAfter: string;
   reviewsBefore: string;
 }
@@ -59,6 +61,7 @@ export const DEFAULT_FORM: ScrapeFormState = {
   proxies: "",
   strategy: "standard",
   monitorReviews: false,
+  searchTransport: "api",
   reviewsAfter: "",
   reviewsBefore: "",
 };
@@ -87,6 +90,8 @@ interface ScrapeConfigPanelProps {
   onChange: (patch: Partial<ScrapeFormState>) => void;
   onSubmit: () => void;
   starting: boolean;
+  /** A scan is in progress — block starting another one. */
+  running?: boolean;
 }
 
 /** A small inline hint with a lightbulb icon. */
@@ -132,7 +137,7 @@ function Section({
   );
 }
 
-export function ScrapeConfigPanel({ form, onChange, onSubmit, starting }: ScrapeConfigPanelProps) {
+export function ScrapeConfigPanel({ form, onChange, onSubmit, starting, running }: ScrapeConfigPanelProps) {
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     onSubmit();
@@ -309,6 +314,22 @@ export function ScrapeConfigPanel({ form, onChange, onSubmit, starting }: Scrape
         <Separator />
 
         <Section title="Advanced Options" defaultOpen={false}>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Search request method</Label>
+            <Select
+              value={form.searchTransport}
+              onValueChange={(v) => onChange({ searchTransport: v === "page" ? "page" : "api" })}
+            >
+              <SelectTrigger className="h-8 text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="api" className="text-xs">Standard (direct request)</SelectItem>
+                <SelectItem value="page" className="text-xs">Browser fetch (real Chrome fingerprint, experimental)</SelectItem>
+              </SelectContent>
+            </Select>
+            <Hint>Getting blocked or empty results? Try "Browser fetch" and compare.</Hint>
+          </div>
           <div className="flex items-center gap-2">
             <Checkbox
               id="fastmode"
@@ -435,8 +456,13 @@ export function ScrapeConfigPanel({ form, onChange, onSubmit, starting }: Scrape
           <span className="text-muted-foreground">Est. leads (approx)</span>
           <span className="font-medium tabular-nums">{coverageLabel}</span>
         </div>
-        <Button type="submit" className="w-full" disabled={starting}>
-          {starting ? (
+        <Button type="submit" className="w-full" disabled={starting || running}>
+          {running ? (
+            <>
+              <Loader2 className="animate-spin" />
+              Scan running…
+            </>
+          ) : starting ? (
             <>
               <Loader2 className="animate-spin" />
               Starting…

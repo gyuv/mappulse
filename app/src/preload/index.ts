@@ -4,6 +4,7 @@ export interface ApiInterface {
   startScrape(req: any): Promise<any>;
   getJobs(): Promise<any[]>;
   deleteJob(id: string): Promise<void>;
+  cancelJob(id: string): Promise<void>;
   getResults(id: string): Promise<any>;
   exportResults(id: string): Promise<string>;
   checkPlaywrightInstalled(): Promise<boolean>;
@@ -21,6 +22,7 @@ const api: ApiInterface = {
   startScrape: (req) => ipcRenderer.invoke("scrape:start", req),
   getJobs: () => ipcRenderer.invoke("scrape:jobs"),
   deleteJob: (id) => ipcRenderer.invoke("scrape:delete", id),
+  cancelJob: (id) => ipcRenderer.invoke("scrape:cancel", id),
   getResults: (id) => ipcRenderer.invoke("scrape:results", id),
   exportResults: (id) => ipcRenderer.invoke("scrape:export", id),
 

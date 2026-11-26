@@ -33,7 +33,8 @@ function StatusBadge({ status }: { status: string }) {
 
 const FAILURE_REASONS: Record<string, string> = {
   "all-empty": "Google blocked all requests — try again later or use a proxy",
-  "captcha": "CAPTCHA detected — cool down and retry with a proxy",
+  "captcha": "CAPTCHA detected — wait at least an hour, or retry with a proxy",
+  "rate-limited": "Rate-limited by Google (HTTP 429) — wait at least an hour, or use proxies",
   "html-block": "Google served a block page — rotate proxy or wait",
   "browser-crash": "Browser crashed — check system resources",
 };
@@ -117,7 +118,8 @@ export function JobsView({ onNavigate }: { onNavigate: (view: View) => void }) {
               <TableBody>
                 {jobs.map((job) => {
                   const keywords = job.data?.keywords ?? [];
-                  const isCompleted = job.status === "completed";
+                  // Partial results from failed/cancelled jobs are still data.
+                  const isCompleted = job.status !== "running" && job.status !== "pending";
                   return (
                     <TableRow key={job.id}>
                       <TableCell className="font-medium">{job.name || "Untitled"}</TableCell>

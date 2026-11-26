@@ -22,6 +22,8 @@ export const ScrapeStartSchema = z.object({
   delay: z.number().min(0).max(300).default(0),
   strategy: z.enum(["quick", "standard", "detailed", "deep"]).default("standard"),
   monitor_reviews: z.boolean().default(false),
+  /** How grid searches are sent: "api" (Playwright request) or "page" (fetch in Chromium). */
+  search_transport: z.enum(["api", "page"]).optional(),
   reviews_after: z.string().optional(),
   reviews_before: z.string().optional(),
 });

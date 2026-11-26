@@ -118,6 +118,7 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
         delay: input.delay,
         strategy,
         monitor_reviews: input.monitor_reviews,
+        search_transport: input.search_transport,
         reviews_after: input.reviews_after,
         reviews_before: input.reviews_before,
       },
@@ -133,6 +134,12 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
     });
 
     return job;
+  });
+
+  ipcMain.handle("scrape:cancel", (_e, id: string) => {
+    const parsed = JobIdSchema.safeParse(id);
+    if (!parsed.success) throw new Error("Invalid job ID");
+    engine?.cancel(id);
   });
 
   ipcMain.handle("scrape:jobs", () => {

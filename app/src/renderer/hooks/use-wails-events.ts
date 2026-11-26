@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { toast } from "sonner";
+import { startLiveScanListener } from "@/lib/live-scan";
 import { onEvent, type ProxyHealthInfo } from "@/lib/wails";
 
 /**
@@ -8,6 +9,7 @@ import { onEvent, type ProxyHealthInfo } from "@/lib/wails";
  */
 export function useGlobalEvents() {
   useEffect(() => {
+    startLiveScanListener();
     const unsubs = [
       onEvent("scrape:error", (msg) => {
         toast.error(String(msg ?? "Scrape error"));

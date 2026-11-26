@@ -15,6 +15,7 @@ import {
 } from "react-leaflet";
 import { toast } from "sonner";
 import { GridOverlay, computeGridCellCount } from "@/components/grid-overlay";
+import { LiveScanPanel, LiveTilesLayer } from "@/components/live-scan";
 import { LocationSearch } from "@/components/location-search";
 import {
   DEFAULT_FORM,
@@ -22,6 +23,7 @@ import {
   type ScrapeFormState,
 } from "@/components/scrape-config-panel";
 import { useJobs, useStartScrape } from "@/hooks/use-jobs";
+import { trackJob, useLiveScan } from "@/lib/live-scan";
 import type { View } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
@@ -60,6 +62,8 @@ export function MapView({ onNavigate }: MapViewProps) {
   const mapRef = useRef<L.Map | null>(null);
 
   const startScrape = useStartScrape();
+  const live = useLiveScan();
+  const liveActive = live.jobId !== null;
   // Keep the jobs cache warm so the Jobs view is instant after navigating.
   useJobs(true);
 
@@ -134,17 +138,19 @@ export function MapView({ onNavigate }: MapViewProps) {
         delay: form.delay || 0,
         strategy: form.strategy || "standard",
         monitor_reviews: form.monitorReviews,
+        search_transport: form.searchTransport,
         reviews_after: form.reviewsAfter || undefined,
         reviews_before: form.reviewsBefore || undefined,
       },
       {
-        onSuccess: () => onNavigate("jobs"),
+        // Stay on the map: the live tile view is the job's progress screen.
+        onSuccess: (job) => trackJob(job.id),
         onError: (err) => {
           toast.error(String(err));
         },
       }
     );
-  }, [form, startScrape, onNavigate]);
+  }, [form, startScrape]);
 
   return (
     <div className="relative h-full w-full">
@@ -179,8 +185,9 @@ export function MapView({ onNavigate }: MapViewProps) {
           lon={lon}
           radius={form.radius}
           zoom={form.zoom}
-          visible={showGrid}
+          visible={showGrid && !liveActive}
         />
+        {liveActive && <LiveTilesLayer />}
       </MapContainer>
 
       {/* Location search — floating top center */}
@@ -209,6 +216,13 @@ export function MapView({ onNavigate }: MapViewProps) {
         )}
       </div>
 
+      {/* Live scan panel — floating right */}
+      {liveActive && (
+        <div className="absolute bottom-4 right-4 top-16 z-[500] flex">
+          <LiveScanPanel onViewJobs={() => onNavigate("jobs")} />
+        </div>
+      )}
+
       {/* Scrape config — floating left */}
       <div className="absolute bottom-4 left-4 top-16 z-[500] flex">
         <ScrapeConfigPanel
@@ -216,6 +230,7 @@ export function MapView({ onNavigate }: MapViewProps) {
           onChange={patch}
           onSubmit={handleStart}
           starting={startScrape.isPending}
+          running={live.status === "running" || live.status === "pending"}
         />
       </div>
     </div>
