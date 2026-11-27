@@ -6,7 +6,8 @@
  * Change detection is per-place (`cid`/`placeId`) on the same machine — it is
  * a local tracking aid, not a distributed audit trail.
  */
-import Database from "better-sqlite3";
+import type Database from "better-sqlite3";
+import { openDatabase } from "./db";
 import { createHash } from "crypto";
 import type { Review } from "../scraper/entry";
 
@@ -45,7 +46,7 @@ export class ReviewStore {
   private db: Database.Database;
 
   constructor(dbPath: string) {
-    this.db = new Database(dbPath);
+    this.db = openDatabase(dbPath);
     this.db.pragma("journal_mode = WAL");
     this.db.exec(CREATE_REVIEWS);
   }

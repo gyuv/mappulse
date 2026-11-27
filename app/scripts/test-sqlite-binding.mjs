@@ -1,0 +1,36 @@
+/**
+ * Fetch a better-sqlite3 native binding built for the *current Node* ABI into
+ * .cache/node-sqlite/, so vitest (plain Node) can open SQLite while the app's
+ * own binding stays compiled for Electron (`npm run rebuild:native`).
+ * Store tests read the path from BETTER_SQLITE3_BINDING (see vitest.config.ts).
+ */
+import { execFileSync } from "child_process";
+import { cpSync, existsSync, mkdirSync, rmSync } from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const outDir = path.join(root, ".cache", "node-sqlite", `node-${process.versions.modules}`);
+const binding = path.join(outDir, "better_sqlite3.node");
+if (existsSync(binding)) {
+  console.log(`node sqlite binding present: ${binding}`);
+  process.exit(0);
+}
+const work = path.join(root, ".cache", "node-sqlite", "work");
+rmSync(work, { recursive: true, force: true });
+cpSync(path.join(root, "node_modules", "better-sqlite3"), work, { recursive: true });
+rmSync(path.join(work, "build"), { recursive: true, force: true });
+try {
+  execFileSync(path.join(root, "node_modules", ".bin", "prebuild-install"), ["--runtime", "node", "--target", process.versions.node], {
+    cwd: work,
+    stdio: "inherit",
+  });
+} catch {
+  // No prebuilt for this Node version: compile (needs a C++ toolchain, ~1 min).
+  console.log("No prebuilt binding; compiling with node-gyp…");
+  execFileSync(path.join(root, "node_modules", ".bin", "node-gyp"), ["rebuild", "--release"], { cwd: work, stdio: "inherit" });
+}
+mkdirSync(outDir, { recursive: true });
+cpSync(path.join(work, "build", "Release", "better_sqlite3.node"), binding);
+rmSync(work, { recursive: true, force: true });
+console.log(`node sqlite binding ready: ${binding}`);

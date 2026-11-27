@@ -30,3 +30,4 @@ browsers/
 
 # Playwright browser downloads
 .local-browsers/
+.cache/

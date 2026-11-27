@@ -4,7 +4,8 @@
  * Settings → Scraper Health card surfaces the most-degraded selectors so
  * maintenance can target them first.
  */
-import Database from "better-sqlite3";
+import type Database from "better-sqlite3";
+import { openDatabase } from "../store/db";
 
 export interface SelectorStat {
   selector: string;
@@ -28,7 +29,7 @@ export class SelectorTelemetry {
   private db: Database.Database;
 
   constructor(dbPath: string) {
-    this.db = new Database(dbPath);
+    this.db = openDatabase(dbPath);
     this.db.pragma("journal_mode = WAL");
     this.db.exec(CREATE_TABLE);
   }
