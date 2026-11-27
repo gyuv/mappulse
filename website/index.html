@@ -745,7 +745,7 @@ if (matchMedia('(prefers-reduced-motion: no-preference)').matches && CSS.support
 <section id="team" data-8b-section="team" aria-labelledby="team-title">
   <div class="team-head">
     <h2 class="m-text-3" id="team-title" data-8b-motion="settle">Download it. Nothing to sign up for.</h2>
-    <p class="m-text" data-8b-motion="settle" style="--settle-delay: 0.08s">One DMG, one EXE, one AppImage. No account, no key, no phone home &mdash; the fetch runs in your own Chrome and the rows land in a SQLite file on this machine.</p>
+    <p class="m-text" data-8b-motion="settle" style="--settle-delay: 0.08s">A DMG for each kind of Mac, one EXE, one AppImage. No account, no key, no phone home &mdash; the fetch runs in your own Chrome and the rows land in a SQLite file on this machine.</p>
   </div>
   <ol class="team-list" data-8b-items=":scope > li" data-8b-fixed="5">
     <li class="person">
@@ -846,7 +846,9 @@ if (matchMedia('(prefers-reduced-motion: no-preference)').matches && CSS.support
       <div class="ct-codes">
         <div class="ct-code">
           <div class="ct-code-head"><span class="m-text-4">macOS &middot; drop the quarantine flag</span><button class="m-icon-btn" type="button">Copy</button></div>
-          <pre><code>xattr -cr "/Applications/Google Maps Leads Scraper.app"</code></pre>
+          <pre><code># 2.3.0 installs as MapReach.app; later builds as Google Maps Leads Scraper.app
+xattr -cr /Applications/MapReach.app
+xattr -cr "/Applications/Google Maps Leads Scraper.app"</code></pre>
         </div>
         <div class="ct-code">
           <div class="ct-code-head"><span class="m-text-4">Linux &middot; make the AppImage runnable</span><button class="m-icon-btn" type="button">Copy</button></div>
