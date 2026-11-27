@@ -50,4 +50,9 @@ Nothing on the page is invented. Each claim has a source in this repository:
   `identity.ts`, `resilience.ts` and `README.md`.
 - **Artifact names, sizes and links** — `https://api.github.com/repos/userisaziz/google-maps-leads-scraper/releases/latest`
   at runtime; the static text in the HTML is the same data for v2.3.0, in MiB.
+- **The scan recording and its counts (`#watch`)** — `assets/scan-tiles.gif` / `.mp4`, recorded in the app; the
+  52 / 5,200 / 224 / 210 / 88 / 106 s figures are the README's "What that run actually produced" table, read from `scan.db`.
+- **Strategies and CSV columns (`#spec`)** — `app/src/main/scraper/strategy.ts`, `grid.ts` (`planBaseTiles`,
+  `cellSizeKmForZoom`) and `CSV_HEADERS` in `app/src/main/scraper/entry.ts`; the *Full place pages* and *Monitor reviews*
+  options are in `scrape-config-panel.tsx`.
 - **The first-launch commands** — `README.md`, "Installation troubleshooting".

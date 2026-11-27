@@ -157,7 +157,7 @@ main > [data-8b-section] { overflow-x: clip; }
 #nav.is-away { transform: translateY(-110%); }
 #nav.is-compact { background: color-mix(in srgb, var(--color-1) 94%, transparent); box-shadow: var(--shadow-1); }
 #nav.is-compact .nav__bar { align-items: center; padding-top: 10px; padding-bottom: 10px; }
-#nav.is-compact .nav__links { flex-direction: row; gap: 22px; padding-top: 0; }
+#nav.is-compact .nav__links { flex-direction: row; gap: 20px; padding-top: 0; white-space: nowrap; }
 #nav.is-compact .nav__logo { padding-top: 0; }
 #nav .nav__overlay { display: none; }
 @media (max-width: 760px) {
@@ -232,6 +232,59 @@ main > [data-8b-section] { overflow-x: clip; }
   #line .line-number { padding-left: 0; font-size: min(17vw, (100vw - 2 * var(--space-1)) / (var(--len) * .49)); margin: 6svh 0 5svh; }
   #line .line-facts { grid-template-columns: 1fr; gap: 26px; }
   #line .line-fact { padding-left: 0; }
+}
+}
+</style>
+<style data-8b-part="section:watch">
+@layer sections {
+#watch { padding: 18svh var(--space-1) 14svh; }
+#watch .watch-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 21em); gap: 32px; align-items: end; padding-left: 1.6vw; margin-bottom: 7svh; }
+#watch .watch-head .m-text-3 { max-width: 10em; }
+#watch .watch-head .m-text { color: var(--color-4); }
+#watch .watch-frame { position: relative; max-width: 1000px; margin: 0 0 0 1.6vw; overflow: hidden; border-radius: var(--radius-1); background: var(--color-6); clip-path: polygon(40px 0, 100% 0, 100% 100%, 0 100%, 0 40px); aspect-ratio: 640 / 402; }
+#watch .watch-frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#watch .watch-caption { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 24px; align-items: baseline; max-width: 1000px; margin: 14px 0 0 1.6vw; padding-left: 4px; }
+#watch .watch-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; margin-top: 7svh; }
+#watch .watch-fact { position: relative; padding: 20px 0 0 1.6vw; }
+#watch .watch-fact .rule { position: absolute; left: 0; right: 0; top: 0; }
+#watch .watch-fact .m-text-7 { margin-top: 6px; color: var(--color-4); }
+@media (max-width: 860px) {
+  #watch .watch-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  #watch { padding: 12svh var(--space-1) 10svh; }
+  #watch .watch-head { grid-template-columns: 1fr; gap: 16px; padding-left: 0; margin-bottom: 5svh; }
+  #watch .watch-frame { margin-left: 0; clip-path: polygon(22px 0, 100% 0, 100% 100%, 0 100%, 0 22px); }
+  #watch .watch-caption { grid-template-columns: 1fr; margin-left: 0; padding-left: 0; }
+  #watch .watch-fact { padding-left: 0; }
+}
+}
+</style>
+<style data-8b-part="section:spec">
+@layer sections {
+#spec { padding: 16svh var(--space-1) 16svh; background: var(--color-3); }
+#spec .spec-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 21em); gap: 32px; align-items: end; padding-left: 1.6vw; margin-bottom: 7svh; }
+#spec .spec-head .m-text-3 { max-width: 11em; }
+#spec .spec-head .m-text { color: var(--color-4); }
+#spec .spec-sub { padding-left: 1.6vw; margin-bottom: 18px; }
+#spec .spec-strats { margin-bottom: 12svh; }
+#spec .strat { position: relative; display: grid; grid-template-columns: minmax(0, .7fr) minmax(0, .8fr) minmax(0, 1.5fr); gap: 8px 4vw; align-items: baseline; padding: 22px 0 24px 1.6vw; }
+#spec .strat > .rule { position: absolute; left: 0; right: 0; top: 0; }
+#spec .strat .m-num { color: var(--color-2); }
+#spec .strat .m-text { color: var(--color-4); max-width: 30em; }
+#spec .cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 0 4vw; padding-left: 1.6vw; }
+#spec .col-group { position: relative; padding: 22px 0 26px; }
+#spec .col-group > .rule { position: absolute; left: 0; right: 0; top: 0; }
+#spec .col-group h4 { margin-bottom: 4px; }
+#spec .col-group p.m-text-4 { margin-bottom: 12px; }
+#spec .col-group ul { display: flex; flex-wrap: wrap; gap: 6px; }
+#spec .col-group li { font-family: var(--font-2); font-size: 12.5px; line-height: 1; padding: 6px 9px; border-radius: 8px; background: var(--color-1); color: var(--color-2); }
+#spec .spec-note { padding-left: 1.6vw; margin-top: 4svh; max-width: 46em; }
+@media (max-width: 760px) {
+  #spec { padding: 12svh var(--space-1) 11svh; }
+  #spec .spec-head { grid-template-columns: 1fr; gap: 16px; padding-left: 0; margin-bottom: 5svh; }
+  #spec .spec-sub, #spec .cols, #spec .spec-note { padding-left: 0; }
+  #spec .strat { grid-template-columns: 1fr; gap: 6px; padding: 18px 0 20px; }
 }
 }
 </style>
@@ -550,12 +603,14 @@ if (matchMedia('(prefers-reduced-motion: no-preference)').matches && CSS.support
 </head>
 <body>
 <a class="skip m-link" href="#main">Skip to content</a>
-<!-- navigation: four links, a wordmark, a Download free button and a Menu button that opens a full-screen overlay -->
+<!-- navigation: six links, a wordmark, a Download free button and a Menu button that opens a full-screen overlay -->
 <header id="nav" data-8b-section="navigation">
   <div class="nav__bar">
     <nav class="nav__links" aria-label="Main">
       <a class="m-link" href="#inventory">What it does</a>
+      <a class="m-link" href="#watch">Watch</a>
       <a class="m-link" href="#offices">The window</a>
+      <a class="m-link" href="#spec">Specs</a>
       <a class="m-link" href="#plans">Estimate</a>
       <a class="m-link" href="#contact">First launch</a>
     </nav>
@@ -572,7 +627,9 @@ if (matchMedia('(prefers-reduced-motion: no-preference)').matches && CSS.support
     </div>
     <ul>
       <li><a href="#inventory">What it does</a></li>
+      <li><a href="#watch">Watch a run</a></li>
       <li><a href="#offices">The window</a></li>
+      <li><a href="#spec">Strategies &amp; columns</a></li>
       <li><a href="#plans">Estimate</a></li>
       <li><a href="#team">Download</a></li>
     </ul>
@@ -611,6 +668,22 @@ if (matchMedia('(prefers-reduced-motion: no-preference)').matches && CSS.support
     <div class="line-fact"><span class="rule" data-8b-motion="rule"></span><p class="m-text-7">Why a grid</p><p class="m-text">One search in one spot returns at most about a hundred places, however many are standing there. A grid turns one capped search into thirty-six uncapped ones.</p></div>
     <div class="line-fact"><span class="rule" data-8b-motion="rule"></span><p class="m-text-7">From this machine</p><p class="m-text">916 tile searches across eleven jobs: 911 answered with places, 5 came back empty, and every request returned HTTP 200. Nothing was blocked.</p></div>
     <div class="line-fact"><span class="rule" data-8b-motion="rule"></span><p class="m-text-7">What one run gives</p><p class="m-text">cafes in Dubai, 2.5 km, 36 cells and 52 searches: 223 businesses, 208 phone numbers, 95 emails. Or file a question on <a class="m-link line-mail" href="https://github.com/userisaziz/google-maps-leads-scraper/issues">the repository</a>.</p></div>
+  </div>
+</section>
+
+<!-- watch: the uncut scan recording as a GIF, with the four numbers that run left in scan.db (animation: none beyond settle/rule) -->
+<section id="watch" data-8b-section="watch" aria-labelledby="watch-title">
+  <div class="watch-head">
+    <h2 class="m-text-3" id="watch-title" data-8b-motion="settle" style="--settle-delay: 0s">Watch one run, start to finish.</h2>
+    <p class="m-text" data-8b-motion="settle" style="--settle-delay: 0.06s">The app scanning 2.5 km of Dubai for cafés, one tile at a time. The lit tile is the one being searched; every pin that lands came out of it. Where a tile fills up, you can see it split into four.</p>
+  </div>
+  <figure class="watch-frame" data-8b-motion="cut"><img src="https://raw.githubusercontent.com/userisaziz/google-maps-leads-scraper/main/assets/scan-tiles.gif" width="640" height="402" loading="lazy" decoding="async" alt="Screen recording of the app: a grid of square tiles over a map of Dubai lights up one tile at a time from the centre outwards while business pins appear and the lead counter on the right climbs"></figure>
+  <p class="watch-caption m-text-4"><span>cafes in Dubai · 2.5 km · Quick strategy · recorded on the developer&rsquo;s Mac</span><a class="m-link" href="https://github.com/userisaziz/google-maps-leads-scraper/raw/main/assets/scan-tiles.mp4">The full 108-second recording (MP4)</a></p>
+  <div class="watch-facts" data-8b-items=":scope > div" data-8b-fixed="4">
+    <div class="watch-fact"><span class="rule" data-8b-motion="rule"></span><p class="m-text-8 m-num">52</p><p class="m-text-7">tile searches: 36 base cells of 0.78 km, plus 16 from cells that split</p></div>
+    <div class="watch-fact"><span class="rule" data-8b-motion="rule"></span><p class="m-text-8 m-num">5,200</p><p class="m-text-7">places in Google&rsquo;s answers, most of them the same café seen from a neighbouring tile</p></div>
+    <div class="watch-fact"><span class="rule" data-8b-motion="rule"></span><p class="m-text-8 m-num">224</p><p class="m-text-7">unique businesses kept, 210 with a phone and 88 with an email from their own site</p></div>
+    <div class="watch-fact"><span class="rule" data-8b-motion="rule"></span><p class="m-text-8 m-num">106 s</p><p class="m-text-7">from Start to the last row, with enrichment running alongside the scan</p></div>
   </div>
 </section>
 
@@ -660,6 +733,34 @@ if (matchMedia('(prefers-reduced-motion: no-preference)').matches && CSS.support
       <li class="sec-item"><span class="sec-name m-text-8"><span class="plus" aria-hidden="true"></span>Start small</span><p class="m-text-7">One keyword, a 1 to 3 km radius, and watch the tile map. Home or office internet works best, a VPN is worse, and cloud servers get blocked fast.</p></li>
     </ul>
   </div>
+</section>
+
+<!-- spec: the four strategy presets from strategy.ts and the 42 CSV columns from entry.ts CSV_HEADERS, grouped -->
+<section id="spec" data-8b-section="spec" aria-labelledby="spec-title">
+  <div class="spec-head">
+    <h2 class="m-text-3" id="spec-title" data-8b-motion="settle" style="--settle-delay: 0s">Four strategies, forty-two columns.</h2>
+    <p class="m-text" data-8b-motion="settle" style="--settle-delay: 0.06s">The strategy decides how finely the area is cut and how much each search reads. The CSV holds one row per business, with every column below, whichever ones you choose to keep.</p>
+  </div>
+
+  <h3 class="spec-sub m-text-7">Strategies &middot; cell width at 25&deg;N</h3>
+  <ol class="spec-strats" data-8b-items=":scope > li" data-8b-fixed="4">
+    <li class="strat"><span class="rule" data-8b-motion="rule"></span><h4 class="m-text-8">Quick</h4><p class="m-num m-text-5">0.78 km cells &middot; fast mode</p><p class="m-text">The same grid as Standard, but each search asks for a lighter answer: the fastest run, with the basic fields. The filmed Dubai run above used it.</p></li>
+    <li class="strat"><span class="rule" data-8b-motion="rule"></span><h4 class="m-text-8">Standard</h4><p class="m-num m-text-5">0.78 km cells &middot; full answer</p><p class="m-text">Balanced coverage and speed, and where to start. A 2.5 km radius is 36 searches per keyword.</p></li>
+    <li class="strat"><span class="rule" data-8b-motion="rule"></span><h4 class="m-text-8">Detailed</h4><p class="m-num m-text-5">0.39 km cells &middot; full answer</p><p class="m-text">Cells half as wide, so roughly four times the searches over the same circle. For busy streets where Standard tiles keep filling up.</p></li>
+    <li class="strat"><span class="rule" data-8b-motion="rule"></span><h4 class="m-text-8">Deep</h4><p class="m-num m-text-5">0.2 km cells &middot; full answer</p><p class="m-text">The densest grid and the slowest run, about fifteen times Standard&rsquo;s searches (cells never shrink below 0.2 km). Keep the radius small.</p></li>
+  </ol>
+
+  <h3 class="spec-sub m-text-7">The CSV &middot; one row per business</h3>
+  <div class="cols" data-8b-items=":scope > div" data-8b-fixed="7">
+    <div class="col-group"><span class="rule" data-8b-motion="rule"></span><h4 class="m-text-5"><b>The business</b></h4><p class="m-text-4">What it is and who runs it.</p><ul><li>title</li><li>category</li><li>status</li><li>descriptions</li><li>about</li><li>price_range</li><li>owner</li></ul></div>
+    <div class="col-group"><span class="rule" data-8b-motion="rule"></span><h4 class="m-text-5"><b>Contact</b></h4><p class="m-text-4">From the listing, then from the business&rsquo;s own website.</p><ul><li>phone</li><li>phone_type</li><li>website</li><li>emails</li><li>website_phones</li><li>socials</li><li>people</li><li>website_description</li></ul></div>
+    <div class="col-group"><span class="rule" data-8b-motion="rule"></span><h4 class="m-text-5"><b>Location</b></h4><p class="m-text-4">Enough to map it, route to it, or dedupe it.</p><ul><li>address</li><li>complete_address</li><li>latitude</li><li>longitude</li><li>plus_code</li><li>timezone</li><li>street_view_url</li></ul></div>
+    <div class="col-group"><span class="rule" data-8b-motion="rule"></span><h4 class="m-text-5"><b>Reputation</b></h4><p class="m-text-4">Sort by it to call the best-rated first.</p><ul><li>review_rating</li><li>review_count</li><li>reviews_per_rating</li><li>sub_ratings</li><li>user_reviews</li><li>user_reviews_extended</li><li>reviews_link</li></ul></div>
+    <div class="col-group"><span class="rule" data-8b-motion="rule"></span><h4 class="m-text-5"><b>Hours</b></h4><p class="m-text-4">When it is open, and when it is busy.</p><ul><li>open_hours</li><li>popular_times</li></ul></div>
+    <div class="col-group"><span class="rule" data-8b-motion="rule"></span><h4 class="m-text-5"><b>Ordering &amp; media</b></h4><p class="m-text-4">The links a customer would click.</p><ul><li>menu</li><li>reservations</li><li>order_online</li><li>credit_cards_accepted</li><li>images</li><li>thumbnail</li></ul></div>
+    <div class="col-group"><span class="rule" data-8b-motion="rule"></span><h4 class="m-text-5"><b>Identity</b></h4><p class="m-text-4">The IDs that say which place this is, for merging runs.</p><ul><li>place_id</li><li>cid</li><li>data_id</li><li>link</li><li>input_id</li></ul></div>
+  </div>
+  <p class="spec-note m-text-4">A column is only as full as Google and the business made it. Emails and website contacts need the website step left on. Owner, review snippets and the per-star breakdown need <b>Full place pages</b>, which is slower; <b>Monitor reviews</b> keeps a review history across runs.</p>
 </section>
 
 <!-- plans: what the app costs (nothing) beside a card that runs the app's own tile maths for a radius you choose -->
@@ -872,7 +973,7 @@ xattr -cr "/Applications/Google Maps Leads Scraper.app"</code></pre>
   </div>
   <span class="rule" data-8b-motion="rule"></span>
   <div class="ft-cols">
-    <div><p class="m-text-7">This page</p><ul><li><a class="m-link" href="#inventory">What it does</a></li><li><a class="m-link" href="#offices">The four windows</a></li><li><a class="m-link" href="#plans">Tile maths</a></li><li><a class="m-link" href="#team">Downloads</a></li></ul></div>
+    <div><p class="m-text-7">This page</p><ul><li><a class="m-link" href="#inventory">What it does</a></li><li><a class="m-link" href="#watch">Watch</a></li><li><a class="m-link" href="#offices">The four windows</a></li><li><a class="m-link" href="#spec">Strategies &amp; columns</a></li><li><a class="m-link" href="#plans">Tile maths</a></li><li><a class="m-link" href="#team">Downloads</a></li></ul></div>
     <div><p class="m-text-7">Get it</p><ul><li><a class="m-link" href="https://github.com/userisaziz/google-maps-leads-scraper/releases/latest">Latest release</a></li><li><a class="m-link" href="https://github.com/userisaziz/google-maps-leads-scraper/releases">Every version</a></li><li><a class="m-link" href="https://github.com/userisaziz/google-maps-leads-scraper">The source</a></li><li><a class="m-link" href="https://github.com/userisaziz/google-maps-leads-scraper/issues">Report a break</a></li></ul></div>
     <div><p class="m-text-7">Under the hood</p><ul><li><a class="m-link" href="https://www.electronjs.org/">Electron</a></li><li><a class="m-link" href="https://github.com/Kaliiiiiiiiii-Vinyzu/patchright">Patchright</a></li><li><a class="m-link" href="https://react.dev/">React</a></li><li><a class="m-link" href="https://www.sqlite.org/">SQLite</a></li></ul></div>
     <div><p class="m-text-7">On this machine</p><p class="m-text">Jobs, tiles, exports and browser identities all land in<br><span class="m-code">~/.gmaps-scraper</span></p></div>
