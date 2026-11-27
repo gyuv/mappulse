@@ -5,12 +5,15 @@
  * Store tests read the path from BETTER_SQLITE3_BINDING (see vitest.config.ts).
  */
 import { execFileSync } from "child_process";
-import { cpSync, existsSync, mkdirSync, rmSync } from "fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const outDir = path.join(root, ".cache", "node-sqlite", `node-${process.versions.modules}`);
+const pkg = JSON.parse(readFileSync(path.join(root, "node_modules", "better-sqlite3", "package.json"), "utf8"));
+// Keyed on the better-sqlite3 version too: a cached binding from before an
+// upgrade would otherwise keep the store tests on the old SQLite.
+const outDir = path.join(root, ".cache", "node-sqlite", `node-${process.versions.modules}-bsq-${pkg.version}`);
 const binding = path.join(outDir, "better_sqlite3.node");
 if (existsSync(binding)) {
   console.log(`node sqlite binding present: ${binding}`);
