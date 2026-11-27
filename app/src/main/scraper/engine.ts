@@ -386,7 +386,7 @@ export class ScraperEngine {
         enrichBrowser: enrichRenderer.separate ? enrichEngine.plugin.meta.id : launched.engine,
       });
       const rotator = new ProxyRotator(proxies);
-      identities = new IdentityPool(path.join(this.dataFolder, "..", "identities"), hl);
+      identities = new IdentityPool(path.join(this.dataFolder, "..", "identities"));
       const browserSlots = new Semaphore(BROWSER_CONCURRENCY);
 
       // ── Lead pipeline ────────────────────────────────────────────────

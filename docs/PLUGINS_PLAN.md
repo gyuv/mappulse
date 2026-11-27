@@ -103,18 +103,17 @@ can A/B test and measure, instead of betting the app on one "undetectable" tool.
 | Sannysoft | pass |
 | BrowserScan | Normal |
 | Fingerprint playground | `bot: not_detected` |
-| rebrowser | 1 red (`storagePartitioning`), 1 warning (`workerConsistency`) |
+| rebrowser | 1 red (`storagePartitioning`); the `workerConsistency` warning is fixed (§4.1) |
 | CreepJS | 44% "like headless" |
 
 ## 4. Findings to act on (not changed in this branch)
 
-1. **`workerConsistency` (rebrowser):** the per-identity `locale` context option is a CDP override
-   that Web Workers don't see, so the page and its workers report different languages. This is a
-   tell we create ourselves. Options:
-   - launch Chrome with `--lang` / `--accept-lang` instead, or
-   - drop the override and rely on `hl=`.
-
-   Needs a decision, because it changes the identity layer.
+1. ✅ **Fixed — `workerConsistency` (rebrowser):** the per-identity `locale` context option was a CDP
+   override Web Workers don't see, so page and workers reported different languages — even for
+   `hl=en` on an en-GB machine (page `en`, workers `en-GB,en-US,en`). The language is now set at
+   launch with `--accept-lang` (non-English jobs only; English keeps Chrome's own setting), and
+   contexts no longer override `locale`. Verified: page, workers and the Accept-Language header
+   agree for `en`, `de` and `ar`; rebrowser now reports 15 green, no warnings.
 2. **CreepJS 44% headless and `storagePartitioning`:** these come from headless mode. They match the
    plan's conclusion that the browser path is a fallback and "only ever a headed one" (§1.2).
 3. **`impit` as the default transport:** it is measured as working, but only at low volume. Run the

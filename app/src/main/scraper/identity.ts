@@ -29,10 +29,7 @@ export function identityFile(dir: string, key: string): string {
 export class IdentityPool {
   private readonly contexts = new Map<string, BrowserContext>();
 
-  constructor(
-    private readonly dir: string,
-    private readonly locale: string
-  ) {}
+  constructor(private readonly dir: string) {}
 
   /** Get (or create and restore) the identity for this exit. */
   async get(launched: IdentityBrowser, proxyRaw: string | null): Promise<BrowserContext> {
@@ -43,7 +40,6 @@ export class IdentityPool {
     fs.mkdirSync(this.dir, { recursive: true });
     const ctx = await launched.browser.newContext(
       identityContextOptions(launched, {
-        locale: this.locale,
         ...(proxyRaw ? { proxy: parseProxy(proxyRaw) } : {}),
         storageStatePath: identityFile(this.dir, key),
       })

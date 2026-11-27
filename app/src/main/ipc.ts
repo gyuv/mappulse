@@ -404,9 +404,7 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
       );
       if (fallbackReason) emit(getWindow(), "plugins:detector-site", { note: fallbackReason });
       const launched = await plugin.launch({ headless: true });
-      const ctx = await launched.browser.newContext(
-        identityContextOptions(launched, { locale: "en-US" })
-      );
+      const ctx = await launched.browser.newContext(identityContextOptions(launched));
       try {
         return await runDetectors(() => ctx.newPage(), {
           engine: launched.engine,

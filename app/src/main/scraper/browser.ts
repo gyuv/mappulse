@@ -72,8 +72,32 @@ export function honestUserAgent(rawUa: string): string {
     .replace(/Chrome\/(\d+)\.[\d.]+/, "Chrome/$1.0.0.0");
 }
 
-function baseArgs(): string[] {
+/**
+ * Browser-level language for a job's search language (`hl`).
+ *
+ * Why not Playwright's per-context `locale`: it is a CDP override that only
+ * the page sees. Web Workers keep the real browser languages, so page and
+ * worker disagree (rebrowser bot-detector "workerConsistency"), and that held
+ * even for `hl=en` on an en-GB machine. `--accept-lang` sets Chrome's own
+ * language preference, so navigator.languages (page and workers) and the
+ * Accept-Language header all agree, like a user who added a language.
+ *
+ * English jobs keep the browser's own setting untouched. Google's results
+ * language is driven by `hl=` in every request either way.
+ */
+export function acceptLangArg(hl: string | undefined): string | null {
+  const lang = (hl ?? "").trim();
+  if (!/^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$/.test(lang)) return null;
+  if (/^en\b/i.test(lang)) return null;
+  const base = lang.split("-")[0]!.toLowerCase();
+  const langs = [lang, ...(base !== lang ? [base] : []), "en-US", "en"];
+  return `--accept-lang=${langs.join(",")}`;
+}
+
+function baseArgs(hl?: string): string[] {
   const args = ["--disable-blink-features=AutomationControlled"];
+  const lang = acceptLangArg(hl);
+  if (lang) args.push(lang);
   // Linux containers often can't use the sandbox; desktops can and should.
   if (process.platform === "linux" && process.getuid?.() === 0) args.push("--no-sandbox");
   return args;
@@ -85,11 +109,11 @@ function baseArgs(): string[] {
  * Set GMAPS_BROWSER=system-chrome|chromium|headless-shell to force one.
  */
 export async function launchBrowser(
-  opts: { headless?: boolean; proxy?: ProxyConfig } = {}
+  opts: { headless?: boolean; proxy?: ProxyConfig; hl?: string } = {}
 ): Promise<LaunchedBrowser> {
   const base: LaunchOptions = {
     headless: opts.headless ?? true,
-    args: baseArgs(),
+    args: baseArgs(opts.hl),
     ...(opts.proxy ? { proxy: opts.proxy } : {}),
   };
 
@@ -179,13 +203,13 @@ export interface IdentityBrowser {
 /** Context options for one consistent identity. */
 export function identityContextOptions(
   launched: IdentityBrowser,
-  o: { locale: string; proxy?: ProxyConfig; storageStatePath?: string }
+  o: { proxy?: ProxyConfig; storageStatePath?: string } = {}
 ): BrowserContextOptions {
   return {
     ...(launched.managesFingerprint || !launched.userAgent
       ? {}
       : { userAgent: launched.userAgent, viewport: { width: 1440, height: 900 } }),
-    locale: o.locale,
+    // No `locale` here: languages are set at launch (acceptLangArg).
     ...(o.proxy ? { proxy: o.proxy } : {}),
     ...(o.storageStatePath && fs.existsSync(o.storageStatePath)
       ? { storageState: o.storageStatePath }

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { honestUserAgent, parseProxy, redactProxy, systemChromePaths } from "./browser";
+import {
+  acceptLangArg,
+  honestUserAgent,
+  identityContextOptions,
+  parseProxy,
+  redactProxy,
+  systemChromePaths,
+} from "./browser";
 
 describe("honestUserAgent", () => {
   it("removes the headless marker and reduces the version like real Chrome", () => {
@@ -80,5 +87,26 @@ describe("BrowserLaunchError", () => {
     ]);
     expect(err.allMissing).toBe(false);
     expect(err.message).toBe("Could not start a browser: Google Chrome: Timeout 60000ms exceeded.");
+  });
+});
+
+describe("search language", () => {
+  it("sets Chrome's own language list for non-English jobs", () => {
+    expect(acceptLangArg("de")).toBe("--accept-lang=de,en-US,en");
+    expect(acceptLangArg("pt-BR")).toBe("--accept-lang=pt-BR,pt,en-US,en");
+    expect(acceptLangArg("ar")).toBe("--accept-lang=ar,en-US,en");
+  });
+
+  it("leaves English jobs and junk input on the browser's own setting", () => {
+    expect(acceptLangArg("en")).toBeNull();
+    expect(acceptLangArg("en-GB")).toBeNull();
+    expect(acceptLangArg(undefined)).toBeNull();
+    expect(acceptLangArg("de --no-sandbox")).toBeNull();
+  });
+
+  it("never overrides locale per context (workers would disagree with the page)", () => {
+    const opts = identityContextOptions({ browser: {} as never, userAgent: "UA" });
+    expect(opts).not.toHaveProperty("locale");
+    expect(opts.userAgent).toBe("UA");
   });
 });

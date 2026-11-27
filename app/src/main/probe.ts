@@ -24,7 +24,7 @@
  * --fingerprint only prints what Google can see about the browser (UA, client
  * hints, webdriver flag, headless markers) and exits without searching.
  *
- * --detectors [--out DIR] visits public bot-detection pages (Sannysoft,
+ * --detectors [--out DIR] [--hl de] visits public bot-detection pages (Sannysoft,
  * rebrowser, CreepJS, BrowserScan, Fingerprint) with the chosen engine, saves
  * screenshots + report.json, and exits non-zero if a local check fails
  * (webdriver flag, headless token, UA ↔ client-hint mismatch). No Google
@@ -68,7 +68,7 @@ function arg(name: string, def?: string): string | undefined {
   return v && !v.startsWith("--") ? v : "true";
 }
 
-async function launchEngine(proxy?: ReturnType<typeof parseProxyUrl>) {
+async function launchEngine(proxy?: ReturnType<typeof parseProxyUrl>, hl?: string) {
   const forced = arg("browser") as BrowserFlavor | undefined;
   if (forced) process.env.GMAPS_BROWSER = forced;
   const engineId = arg("engine", "patchright-chrome");
@@ -77,18 +77,16 @@ async function launchEngine(proxy?: ReturnType<typeof parseProxyUrl>) {
     console.error(`--engine ${engineId}: ${engine.fallbackReason}`);
     process.exit(2);
   }
-  return engine.plugin.launch({ headless: arg("headed") !== "true", proxy });
+  return engine.plugin.launch({ headless: arg("headed") !== "true", proxy, locale: hl });
 }
 
 async function detectors(): Promise<void> {
   const out = path.resolve(
     arg("out") ?? `detectors-${new Date().toISOString().replace(/[:.]/g, "-")}`
   );
-  const launched = await launchEngine();
+  const launched = await launchEngine(undefined, arg("hl"));
   console.log(`engine: ${launched.engine} · ${launched.flavor} · ${launched.browser.version()}`);
-  const ctx = await launched.browser.newContext(
-    identityContextOptions(launched, { locale: "en-US" })
-  );
+  const ctx = await launched.browser.newContext(identityContextOptions(launched));
   try {
     const report = await runDetectors(() => ctx.newPage(), {
       engine: launched.engine,
@@ -142,14 +140,14 @@ async function main(): Promise<void> {
 
   const proxyRaw = arg("proxy");
   const proxy = proxyRaw ? parseProxyUrl(proxyRaw) : undefined;
-  const launched = await launchEngine(proxy);
+  const launched = await launchEngine(proxy, hl);
   const browser = launched.browser;
   console.log(`browser: ${launched.engine}/${launched.flavor} · ${browser.version()}`);
 
   const contexts: BrowserContext[] = [];
   const transports = new Map<SearchTransportKind, SearchTransport>();
   for (const kind of kinds) {
-    const ctx = await browser.newContext(identityContextOptions(launched, { locale: hl }));
+    const ctx = await browser.newContext(identityContextOptions(launched));
     contexts.push(ctx);
     const page = await ctx.newPage();
     const t =

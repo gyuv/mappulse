@@ -54,7 +54,7 @@ export const patchrightChrome: BrowserEnginePlugin = {
   roles: ["google", "enrich"],
   status: () => ({ available: true }),
   async launch(o: EngineLaunchOptions): Promise<EngineBrowser> {
-    const launched = await launchBrowser({ headless: o.headless, proxy: o.proxy });
+    const launched = await launchBrowser({ headless: o.headless, proxy: o.proxy, hl: o.locale });
     return {
       browser: launched.browser,
       engine: "patchright-chrome",
