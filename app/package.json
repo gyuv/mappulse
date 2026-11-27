@@ -14,7 +14,7 @@
     "build:linux": "npm run build && npm run bundle:browsers && electron-builder --linux",
     "build:all": "npm run build && npm run bundle:browsers && electron-builder --mac --win --linux",
     "rebuild:native": "electron-rebuild -f -w better-sqlite3",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.main.json && tsc --noEmit -p tsconfig.preload.json",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",

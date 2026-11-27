@@ -35,6 +35,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Never publish a release that fails its own checks.
+      - name: Test
+        run: npm test
+
       - name: Build & publish
         run: npm run build:${{ matrix.platform }} -- --publish always
         env:
