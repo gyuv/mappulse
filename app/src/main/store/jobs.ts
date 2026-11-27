@@ -1,12 +1,40 @@
 import type Database from "better-sqlite3";
 import { openDatabase } from "./db";
 
+/** Job parameters and run metadata (stored as JSON in jobs.data). */
+export interface JobData {
+  keywords?: string[];
+  lang?: string;
+  zoom?: number;
+  lat?: string;
+  lon?: string;
+  depth?: number;
+  email?: boolean;
+  fast_mode?: boolean;
+  place_pages?: boolean;
+  radius?: number;
+  max_time?: number;
+  proxies?: string[];
+  delay?: number;
+  strategy?: string;
+  monitor_reviews?: boolean;
+  reviews_after?: string;
+  reviews_before?: string;
+  search_transport?: "api" | "page";
+  /** Why the job failed or paused (captcha, rate-limited, time-limit, …). */
+  failure_reason?: string | null;
+  /** ISO time a blocked job auto-resumes. */
+  resume_at?: string | null;
+  /** Last error message for failed jobs. */
+  error?: string | null;
+}
+
 export interface JobRecord {
   id: string;
   name: string;
   date: string;
   status: string;
-  data: any;
+  data: JobData;
 }
 
 /** Current jobs table schema. */
@@ -112,7 +140,7 @@ export class JobStore {
   /**
    * Update the job's data field (e.g. to record failure_reason).
    */
-  updateData(id: string, data: Record<string, unknown>): void {
+  updateData(id: string, data: Partial<JobData>): void {
     const existing = this.get(id);
     if (!existing) return;
     const merged = { ...existing.data, ...data };
@@ -120,13 +148,13 @@ export class JobStore {
   }
 
   /**
-   * Mark jobs left in a non-terminal state (pending/running) by a previous
-   * session as failed. The scraper engine does not survive app restarts, so
-   * such jobs will never complete and would otherwise show "pending" forever.
+   * Mark jobs left running by a previous session (crash, quit, power loss) as
+   * "interrupted" so the UI offers Resume.
    */
   resetStaleJobs(): void {
+    // The checkpoint (ScanStore) survives restarts, so these can be resumed.
     this.db
-      .prepare("UPDATE jobs SET status = 'failed' WHERE status IN ('pending', 'running')")
+      .prepare("UPDATE jobs SET status = 'interrupted' WHERE status IN ('pending', 'running')")
       .run();
   }
 

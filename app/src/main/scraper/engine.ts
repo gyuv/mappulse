@@ -1,65 +1,80 @@
 /**
- * ScraperEngine — orchestrates the full scraping pipeline:
- * search → place details → email extraction → CSV output.
- * Manages Playwright browser lifecycle, concurrency, timeout, and cancellation.
+ * ScraperEngine — orchestrates a job:
+ *
+ *   keywords ─► GridScanner (tile by tile, checkpointed) ─► new places
+ *            ─► LeadPipeline workers (place page if needed → website
+ *               enrichment, HTTP first) ─► ScanStore + live CSV + UI events
+ *
+ * Every state change is persisted in ScanStore, so jobs can be paused,
+ * resumed after a crash/restart, or auto-resumed after a Google block.
  */
-import { chromium, Browser, BrowserContext, Page } from "patchright";
-import { hasSystemChrome, launchBrowser, parseProxy, redactProxy, type LaunchedBrowser } from "./browser";
 import fs from "fs";
 import path from "path";
-import { Entry, parseSearchResults, filterAndSortWithinRadius } from "./entry";
-import { MAX_RESULTS_PER_SEARCH } from "./search-job";
+import { chromium, type Browser, type BrowserContext, type Page } from "patchright";
+import {
+  hasSystemChrome,
+  launchBrowser,
+  parseProxy,
+  redactProxy,
+  type LaunchedBrowser,
+} from "./browser";
 import {
   apiTransport,
-  BLOCK_OUTCOMES,
   pageTransport,
-  searchCell,
-  sleep,
   type CellOutcome,
   type SearchTransport,
   type SearchTransportKind,
 } from "./cell-search";
-import { TileLog } from "./tile-log";
+import { appendEntryToCsv, initCsvFile } from "./csv-writer";
+import type { Entry } from "./entry";
+import { BlockedError, GridScanner } from "./grid-scan";
+import { enrichWebsiteHttp } from "./http-enrich";
 import { IdentityPool } from "./identity";
+import { LeadPipeline, Semaphore, type PipelineStats } from "./pipeline";
 import { fetchPlaceDetails } from "./place-job";
-import { extractEmailsFromWebsite } from "./email-job";
-import { scrapeWebsiteData } from "./website-scraper";
-import { initCsvFile, appendEntryToCsv } from "./csv-writer";
-import { checkProxies, pacedDelay, randomDelay, ProxyRotator } from "./proxy";
-import { BoundedSet } from "./bounded-set";
+import { checkProxies, pacedDelay, ProxyRotator } from "./proxy";
 import { cooldown, detectBlock } from "./resilience";
-import type { SelectorTelemetry } from "./telemetry";
 import type { ReviewDateFilter } from "./reviews";
-import type { ReviewStore } from "../store/reviews";
-import { DENSITY_PROBE_TILES, densityReplan, planBaseTiles, subdivideCell, type SearchCell } from "./grid";
-import type { JobStore, JobRecord } from "../store/jobs";
+import type { SelectorTelemetry } from "./telemetry";
+import { TileLog } from "./tile-log";
+import { scrapeWebsiteData } from "./website-scraper";
 import { moduleLogger } from "../logger";
+import type { JobRecord, JobStore } from "../store/jobs";
+import type { ReviewStore } from "../store/reviews";
+import type { ScanStore } from "../store/scan-store";
+
+export { BlockedError } from "./grid-scan";
 
 const log = moduleLogger("engine");
 
 type EmitFn = (channel: string, data?: unknown) => void;
 
+/** Why a running job was stopped by the user. */
+type StopReason = "pause" | "cancel";
+
 interface RunningJob {
   abortController: AbortController;
+  stopReason?: StopReason;
 }
 
-/** Concurrency limit for parallel place-detail fetching. */
-const PAGE_POOL_SIZE = 3;
+/** HTTP enrichment is cheap: many sites in parallel. */
+const ENRICH_CONCURRENCY = 8;
+/** Browser pages are heavy: cap them separately. */
+const BROWSER_CONCURRENCY = 2;
 
-/**
- * Cooldown after hitting a Google block page. Overridable via env so tests
- * and unusually aggressive rate-limiting environments can tune it.
- */
+/** How long to wait before auto-resuming a job that Google blocked. */
+export function autoResumeDelayMs(reason: CellOutcome): number {
+  const fromEnv = parseInt(process.env.GMAPS_AUTO_RESUME_MS || "", 10);
+  if (Number.isFinite(fromEnv) && fromEnv > 0) return fromEnv;
+  // CAPTCHA / block pages: community advice is to back off at least an hour.
+  return reason === "rate_limited" ? 20 * 60_000 : 60 * 60_000;
+}
+
 function blockCooldownMs(): number {
   const fromEnv = parseInt(process.env.GMAPS_BLOCK_COOLDOWN_MS || "", 10);
   return Number.isFinite(fromEnv) && fromEnv > 0 ? fromEnv : 60_000;
 }
 
-/**
- * Distinguish a fatal browser crash (Chromium died / target closed) from a
- * page-level error. Crashes trigger a relaunch; page errors just skip the
- * keyword.
- */
 function isBrowserCrash(err: unknown, browser: Browser | null): boolean {
   if (browser && !browser.isConnected()) return true;
   const name = err instanceof Error ? err.name : "";
@@ -70,391 +85,498 @@ function isBrowserCrash(err: unknown, browser: Browser | null): boolean {
   );
 }
 
-/**
- * Thrown when Google is refusing this identity outright (every recent tile was
- * a 429 / captcha / block page). Unlike other per-keyword errors it must
- * propagate and fail the job with a reason, rather than be swallowed and
- * reported as "completed, 0 results".
- */
-export class BlockedError extends Error {
-  constructor(public readonly reason: CellOutcome, message: string) {
-    super(message);
-    this.name = "BlockedError";
-  }
-}
-
-function resolveTransport(fromJob: unknown): SearchTransportKind {
-  const v = String(fromJob || process.env.GMAPS_SEARCH_TRANSPORT || "api").toLowerCase();
+function resolveTransport(fromJob: string | undefined): SearchTransportKind {
+  const v = (fromJob || process.env.GMAPS_SEARCH_TRANSPORT || "api").toLowerCase();
   return v === "page" ? "page" : "api";
 }
 
+interface LeadItem {
+  keyword: string;
+  entry: Entry;
+  /** Identity (context) the place was found with — place pages reuse it. */
+  context: BrowserContext | null;
+}
+
 export class ScraperEngine {
-  private dataFolder: string;
-  private emit: EmitFn;
-  private jobStore: JobStore | null;
-  private telemetry: SelectorTelemetry | null;
-  private reviewStore: ReviewStore | null;
-  private running = new Map<string, RunningJob>();
+  private readonly running = new Map<string, RunningJob>();
+  private readonly resumeTimers = new Map<string, NodeJS.Timeout>();
 
   constructor(
-    dataFolder: string,
-    emit: EmitFn,
-    jobStore: JobStore | null = null,
-    telemetry: SelectorTelemetry | null = null,
-    reviewStore: ReviewStore | null = null
-  ) {
-    this.dataFolder = dataFolder;
-    this.emit = emit;
-    this.jobStore = jobStore;
-    this.telemetry = telemetry;
-    this.reviewStore = reviewStore;
+    private readonly dataFolder: string,
+    private readonly emit: EmitFn,
+    private readonly jobStore: JobStore | null = null,
+    private readonly telemetry: SelectorTelemetry | null = null,
+    private readonly reviewStore: ReviewStore | null = null,
+    private readonly scanStore: ScanStore | null = null
+  ) {}
+
+  isRunning(jobId: string): boolean {
+    return this.running.has(jobId);
+  }
+
+  /** Stop a running job but keep everything for Resume. */
+  pause(jobId: string): void {
+    this.stop(jobId, "pause");
+  }
+
+  /** Stop a running job for good (data is kept; it can still be resumed). */
+  cancel(jobId: string): void {
+    this.clearResumeTimer(jobId);
+    this.stop(jobId, "cancel");
+  }
+
+  private stop(jobId: string, reason: StopReason): void {
+    const r = this.running.get(jobId);
+    if (!r) return;
+    r.stopReason = reason;
+    r.abortController.abort(reason);
+  }
+
+  /** Continue a paused / interrupted / failed / cancelled job from its checkpoint. */
+  resume(jobId: string): boolean {
+    this.clearResumeTimer(jobId);
+    if (this.running.has(jobId) || !this.jobStore) return false;
+    const job = this.jobStore.get(jobId);
+    if (!job || job.status === "completed") return false;
+    void this.run(job, { resume: true });
+    return true;
+  }
+
+  private clearResumeTimer(jobId: string): void {
+    const t = this.resumeTimers.get(jobId);
+    if (t) clearTimeout(t);
+    this.resumeTimers.delete(jobId);
+  }
+
+  private scheduleResume(jobId: string, ms: number): void {
+    this.clearResumeTimer(jobId);
+    const resumeAt = new Date(Date.now() + ms).toISOString();
+    this.jobStore?.updateData(jobId, { resume_at: resumeAt });
+    this.resumeTimers.set(
+      jobId,
+      setTimeout(() => {
+        this.resumeTimers.delete(jobId);
+        log.info(`Auto-resuming job ${jobId} after block cooldown`);
+        this.resume(jobId);
+      }, ms)
+    );
+    this.emit("job:resume-scheduled", { jobId, resumeAt });
+  }
+
+  /** Re-arm auto-resume timers for blocked jobs after an app restart. */
+  restoreResumeTimers(): void {
+    for (const job of this.jobStore?.all() ?? []) {
+      const at = job.data?.resume_at ? Date.parse(String(job.data.resume_at)) : NaN;
+      if (job.status === "paused" && Number.isFinite(at))
+        this.scheduleResume(job.id, Math.max(5_000, at - Date.now()));
+    }
   }
 
   /**
-   * Run a scraping job. This is the main entry point called from IPC.
-   * Runs asynchronously — does not block the caller.
+   * Run (or resume) a job. Runs asynchronously; never throws to the caller.
    */
-  async run(job: JobRecord): Promise<void> {
+  async run(job: JobRecord, opts: { resume?: boolean } = {}): Promise<void> {
     const jobId = job.id;
     const data = job.data;
+    const resume = !!opts.resume;
     const abortController = new AbortController();
-    this.running.set(jobId, { abortController });
+    const runningJob: RunningJob = { abortController };
+    this.running.set(jobId, runningJob);
+    const signal = abortController.signal;
 
     const csvPath = path.join(this.dataFolder, `${jobId}.csv`);
     const tileLog = new TileLog(path.join(this.dataFolder, `${jobId}.tiles.jsonl`));
     const transportKind = resolveTransport(data.search_transport);
+    const store = this.scanStore;
     let browser: Browser | null = null;
     let identities: IdentityPool | null = null;
-    let failureReason: string | null = null;
+    let pipeline: LeadPipeline<LeadItem> | null = null;
+    let blocked: BlockedError | null = null;
+    let incomplete = false;
+    let finishedNormally = false;
 
-    log.info(`Job ${jobId} starting: ${data.keywords?.length ?? 0} keywords`);
+    log.info(
+      `Job ${jobId} ${resume ? "resuming" : "starting"}: ${data.keywords?.length ?? 0} keywords`
+    );
 
     try {
+      this.jobStore?.updateData(jobId, { failure_reason: null, resume_at: null });
       this.emitStatus(jobId, "running");
-      await initCsvFile(csvPath);
+      if (!resume || !fs.existsSync(csvPath)) await initCsvFile(csvPath);
+      store?.requeueInterruptedTiles(jobId);
 
-      // Parse coordinates
-      const lat = parseFloat(data.lat) || 0;
-      const lon = parseFloat(data.lon) || 0;
+      const lat = parseFloat(data.lat ?? "") || 0;
+      const lon = parseFloat(data.lon ?? "") || 0;
       const hasGeo = lat !== 0 || lon !== 0;
-
-      // Health-check proxies
-      let proxies: string[] = data.proxies || [];
-      if (proxies.length > 0) {
-        this.emit("proxy:health", { total: proxies.length, healthy: 0 });
-        const checks = await checkProxies(proxies);
-        proxies = checks.filter((c) => c.ok).map((c) => c.proxy);
-        const reasons: Record<string, number> = {};
-        for (const c of checks) if (!c.ok) reasons[c.reason ?? "unreachable"] = (reasons[c.reason ?? "unreachable"] ?? 0) + 1;
-        this.emit("proxy:health", { jobId, total: checks.length, healthy: proxies.length, reasons });
-        log.info(`Proxy health: ${proxies.length}/${checks.length} healthy`, reasons);
-
-        if (proxies.length === 0) {
-          const why = Object.entries(reasons).map(([r, n]) => `${n} ${r}`).join(", ");
-          throw new Error(
-            `All ${checks.length} proxies failed the health check (${why}). ` +
-            `"auth" = wrong username/password, "blocked" = Google already flags that IP, ` +
-            `"unreachable" = proxy down or wrong host/port. Fix them or clear the proxy list to scrape directly.`
-          );
-        }
-      }
-
-      // Launch the most authentic browser available (installed Chrome → full
-      // Chromium → headless shell). The first healthy proxy is the browser-
-      // level default; per-context rotation overrides it for each keyword.
-      const launchProxy = proxies.length > 0 ? parseProxy(proxies[0]!) : undefined;
-      let launched: LaunchedBrowser = await launchBrowser({ proxy: launchProxy });
-      browser = launched.browser;
-      log.info(`Browser: ${launched.flavor} · UA ${launched.userAgent}`);
-      this.emit("scrape:browser", { jobId, flavor: launched.flavor, version: launched.browser.version() });
-      const rotator = new ProxyRotator(proxies);
-      // One persistent identity (context + cookies) per exit IP, reused across
-      // keywords and restored across jobs.
-      identities = new IdentityPool(path.join(this.dataFolder, "..", "identities"), data.lang || "en");
-
       const keywords: string[] = data.keywords || [];
-      const hl = data.lang || "en";
-      const zoom = data.zoom || 15;
-      const radius = data.radius || 10000;
-      const maxDepth = data.depth || 10;
-      const extractEmail = data.email || false;
-      const fastMode = data.fast_mode || false;
-      const delaySec = data.delay || 0;
-      const maxTimeSec = data.max_time || 600;
-      const monitorReviews = data.monitor_reviews || false;
+      const hl: string = data.lang || "en";
+      const zoom: number = data.zoom || 15;
+      const radius: number = data.radius || 10000;
+      const maxDepth: number = data.depth || 10;
+      const enrich: boolean = data.email !== false;
+      const fastMode: boolean = data.fast_mode || false;
+      const placePages: boolean = data.place_pages || false;
+      const delaySec: number = data.delay || 0;
+      const maxTimeSec: number = data.max_time || 600;
+      const monitorReviews: boolean = data.monitor_reviews || false;
       const dateFilter: ReviewDateFilter | undefined =
         data.reviews_after || data.reviews_before
           ? { after: data.reviews_after, before: data.reviews_before }
           : undefined;
-
       const deadline = Date.now() + maxTimeSec * 1000;
-      const seen = new BoundedSet(500_000);
-      let totalEntries = 0;
 
-      for (let ki = 0; ki < keywords.length; ki++) {
-        if (abortController.signal.aborted) break;
-        if (Date.now() > deadline) break;
-
-        const keyword = keywords[ki]!;
-
-        // Pacing between searches
-        if (delaySec > 0 && ki > 0) {
-          const minDelay = Math.max(1, delaySec / 2);
-          await pacedDelay(minDelay, delaySec);
+      // ── Proxies ──────────────────────────────────────────────────────
+      let proxies: string[] = data.proxies || [];
+      if (proxies.length > 0) {
+        this.emit("proxy:health", { jobId, total: proxies.length, healthy: 0 });
+        const checks = await checkProxies(proxies);
+        proxies = checks.filter((c) => c.ok).map((c) => c.proxy);
+        const reasons: Record<string, number> = {};
+        for (const c of checks)
+          if (!c.ok)
+            reasons[c.reason ?? "unreachable"] = (reasons[c.reason ?? "unreachable"] ?? 0) + 1;
+        this.emit("proxy:health", {
+          jobId,
+          total: checks.length,
+          healthy: proxies.length,
+          reasons,
+        });
+        if (proxies.length === 0) {
+          const why = Object.entries(reasons)
+            .map(([r, n]) => `${n} ${r}`)
+            .join(", ");
+          throw new Error(
+            `All ${checks.length} proxies failed the health check (${why}). "auth" = wrong username/password, ` +
+              `"blocked" = Google already flags that IP, "unreachable" = proxy down or wrong host/port. ` +
+              `Fix them or clear the proxy list to scrape directly.`
+          );
         }
+      }
 
+      // ── Browser + identities ─────────────────────────────────────────
+      const launchProxy = proxies.length > 0 ? parseProxy(proxies[0]!) : undefined;
+      let launched: LaunchedBrowser = await launchBrowser({ proxy: launchProxy });
+      browser = launched.browser;
+      log.info(`Browser: ${launched.flavor} · UA ${launched.userAgent}`);
+      this.emit("scrape:browser", {
+        jobId,
+        flavor: launched.flavor,
+        version: launched.browser.version(),
+      });
+      const rotator = new ProxyRotator(proxies);
+      identities = new IdentityPool(path.join(this.dataFolder, "..", "identities"), hl);
+      const browserSlots = new Semaphore(BROWSER_CONCURRENCY);
+
+      // ── Lead pipeline ────────────────────────────────────────────────
+      let lastStats = 0;
+      const reportStats = (s: PipelineStats, force = false) => {
+        if (!force && Date.now() - lastStats < 400) return;
+        lastStats = Date.now();
+        this.emit("scrape:pipeline", { jobId, ...s, browserPages: browserSlots.inUse });
+      };
+      pipeline = new LeadPipeline<LeadItem>({
+        concurrency: ENRICH_CONCURRENCY,
+        signal,
+        onStats: (s) => reportStats(s),
+        worker: (item) =>
+          this.processLead(item, {
+            jobId,
+            csvPath,
+            signal,
+            deadline,
+            enrich,
+            fastMode,
+            placePages,
+            monitorReviews,
+            dateFilter,
+            hl,
+            browserSlots,
+            identities: identities!,
+            launched: () => launched,
+          }),
+      });
+
+      // Places found in an earlier run but not yet enriched.
+      if (resume && store) {
+        const pending = store.pendingPlaces(jobId);
+        if (pending.length > 0)
+          this.emit("scrape:log", {
+            jobId,
+            level: "info",
+            text: `Resuming ${pending.length} unfinished leads`,
+          });
+        for (const p of pending)
+          pipeline.push({ keyword: p.keyword, entry: p.entry, context: null });
+      }
+
+      // ── Keywords ─────────────────────────────────────────────────────
+      for (let ki = 0; ki < keywords.length; ki++) {
+        if (signal.aborted || Date.now() > deadline) break;
+        const keyword = keywords[ki]!;
+        if (delaySec > 0 && ki > 0) await pacedDelay(Math.max(1, delaySec / 2), delaySec);
         this.emit("scrape:progress", {
           jobId,
           keyword,
           keywordIndex: ki + 1,
           totalKeywords: keywords.length,
-          entriesFound: totalEntries,
         });
 
+        let page: Page | null = null;
         try {
-          // Rotate proxy per context so each keyword exits from a different IP.
-          // The UA is NOT rotated: it is the browser's own UA, so it agrees
-          // with the client hints and engine features Google can observe.
           const contextProxy = rotator.next();
           if (contextProxy) log.info(`Keyword "${keyword}" via proxy ${redactProxy(contextProxy)}`);
           const context = await identities.get(launched, contextProxy);
+          page = await context.newPage();
 
-          const page = await context.newPage();
-
-          let entries: Entry[];
-
-          if (hasGeo) {
-            // Grid search: fan out many pb-endpoint searches across the
-            // radius. This is the only way to beat Google's per-search result
-            // cap and extract everything in the area (not just the first 20).
-            entries = await this.runGridSearch(page, keyword, {
-              lat, lon, zoom, radius, hl, jobId, deadline, abortController,
-              transportKind, tileLog,
-            });
+          if (hasGeo && store) {
+            const transport: SearchTransport =
+              transportKind === "page"
+                ? pageTransport(page, hl)
+                : apiTransport(context.request, page, hl);
+            await transport.warmUp().catch((err) => log.warn("Warm-up failed:", err));
+            const result = await new GridScanner({
+              jobId,
+              keyword,
+              lat,
+              lon,
+              radiusM: radius,
+              userZoom: zoom,
+              hl,
+              transport,
+              store,
+              tileLog,
+              signal,
+              deadline,
+              emit: this.emit,
+              blockCooldownMs: blockCooldownMs(),
+              addPlace: (e) => store.addPlace(jobId, keyword, e),
+              onNewPlaces: (entries) => {
+                for (const entry of entries) pipeline!.push({ keyword, entry, context });
+                this.emitCounts(jobId);
+              },
+            }).run();
+            if (!result.finished) incomplete = true;
+            log.info(
+              `Keyword "${keyword}": ${result.searches} searches, ${result.newPlaces} new places, ${result.failedTiles} unfinished tiles`
+            );
           } else {
-            entries = await this.runNormalSearch(page, keyword, {
-              lat, lon, zoom, radius, hl, maxDepth, hasGeo, jobId,
+            const entries = await this.runNormalSearch(page, keyword, {
+              lat,
+              lon,
+              zoom,
+              radius,
+              hl,
+              maxDepth,
+              hasGeo,
+              jobId,
             });
+            for (const entry of entries) {
+              if (!store || store.addPlace(jobId, keyword, entry))
+                pipeline.push({ keyword, entry, context });
+            }
+            this.emitCounts(jobId);
           }
-
-          // Deduplicate with bounded LRU set. Prefer the stable Google dataId
-          // (unique per place); fall back to link, then title+coords.
-          const newEntries = entries.filter((e) => {
-            const key = e.dataId || e.link || e.title + e.latitude + e.longitude;
-            return seen.add(key);
-          });
-
-          log.info(`Keyword "${keyword}": ${entries.length} found, ${newEntries.length} new`);
-
-          // Process entries in parallel batches (page pool)
-          totalEntries += await this.processEntriesParallel(
-            context, newEntries, csvPath, jobId,
-            { extractEmail, fastMode, deadline, abortController, monitorReviews, dateFilter }
-          );
-
-          await page.close().catch(() => {});
           await identities.save();
         } catch (err) {
-          // A hard block applies to the whole identity, not just this keyword:
-          // fail the job with a reason instead of moving on and reporting
-          // "completed" with 0 results.
           if (err instanceof BlockedError) throw err;
           log.warn(`Keyword "${keyword}" failed:`, err);
-
-          // Browser crash recovery: if Chromium itself died (OOM, sandbox
-          // kill, TargetClosedError), relaunch with the same options and
-          // continue with the remaining keywords instead of losing the job.
-          // The loop index (ki) is the processed cursor — everything after it
-          // still runs against the fresh browser.
-          if (!abortController.signal.aborted && isBrowserCrash(err, browser)) {
-            log.warn(`Browser crash on keyword "${keyword}" — relaunching (resuming at keyword ${ki + 1}/${keywords.length})`);
-            this.emit("scrape:blocked", { jobId, keyword, reason: "browser-crash" });
+          incomplete = true;
+          if (!signal.aborted && isBrowserCrash(err, browser)) {
+            log.warn(`Browser crash on keyword "${keyword}" — relaunching`);
+            this.emit("scrape:log", {
+              jobId,
+              level: "warn",
+              text: "Browser crashed — relaunching and continuing",
+            });
             await browser.close().catch(() => {});
             identities.reset();
             launched = await launchBrowser({ proxy: launchProxy });
             browser = launched.browser;
           }
+        } finally {
+          await page?.close().catch(() => {});
         }
       }
 
-      // Distinguish user-cancelled jobs from natural completion.
-      if (abortController.signal.aborted) {
-        log.info(`Job ${jobId} cancelled: ${totalEntries} entries collected before cancel`);
-        this.emitStatus(jobId, "cancelled");
-        this.emit("job:cancelled", jobId);
-      } else {
-        log.info(`Job ${jobId} completed: ${totalEntries} entries`);
-        this.emitStatus(jobId, "completed");
-        this.emit("job:completed", jobId);
-      }
+      // Let enrichment finish for everything found (unless stopped).
+      await pipeline.close();
+      reportStats(pipeline.stats, true);
+      if (Date.now() > deadline && store && store.pendingPlaces(jobId).length > 0)
+        incomplete = true;
+      finishedNormally = true;
     } catch (err: unknown) {
-      let message = err instanceof Error ? err.message : "Scraping failed";
       if (err instanceof BlockedError) {
-        failureReason = err.reason === "rate_limited" ? "rate-limited" : err.reason === "html" ? "html-block" : "captcha";
-      } else if (message.includes("Executable doesn't exist")) {
-        message =
-          "Playwright browsers are not installed. Open Settings → Playwright Browsers and click Install Now, then try again.";
-        failureReason = "browser-missing";
-      } else if (isBrowserCrash(err, browser)) {
-        failureReason = "browser-crash";
-      } else if (message.toLowerCase().includes("blocked all requests") || message.toLowerCase().includes("0 results")) {
-        failureReason = "all-empty";
-      } else if (message.toLowerCase().includes("block") || message.toLowerCase().includes("captcha")) {
-        failureReason = "captcha";
-      }
-      if (!abortController.signal.aborted) {
-        log.error(`Job ${jobId} failed:`, message);
-        if (failureReason && this.jobStore) {
-          this.jobStore.updateData(jobId, { failure_reason: failureReason });
+        blocked = err;
+      } else if (!signal.aborted) {
+        let message = err instanceof Error ? err.message : "Scraping failed";
+        let failureReason: string | null = null;
+        if (message.includes("Executable doesn't exist")) {
+          message =
+            "No usable browser found. Install Google Chrome, or open Settings → Browser and click Install.";
+          failureReason = "browser-missing";
+        } else if (isBrowserCrash(err, browser)) {
+          failureReason = "browser-crash";
+        } else if (/prox/i.test(message)) {
+          failureReason = "proxies";
         }
+        log.error(`Job ${jobId} failed:`, message);
+        this.jobStore?.updateData(jobId, { failure_reason: failureReason, error: message });
         this.emitStatus(jobId, "failed");
-        this.emit("scrape:error", message);
+        this.emit("scrape:error", { jobId, message });
       }
     } finally {
+      // Stop in-flight enrichment quickly if we're bailing out.
+      if (!finishedNormally) abortController.abort(runningJob.stopReason ?? "stop");
+      await pipeline?.drain();
       await tileLog.flush();
       await identities?.saveAndCloseAll();
-      if (browser) {
-        await browser.close().catch(() => {});
-      }
+      if (browser) await browser.close().catch(() => {});
       this.running.delete(jobId);
+      this.emitCounts(jobId);
+    }
+
+    // ── Final state ─────────────────────────────────────────────────────
+    const current = this.jobStore?.get(jobId)?.status;
+    if (current === "failed") return;
+    if (blocked) {
+      const reason =
+        blocked.reason === "rate_limited"
+          ? "rate-limited"
+          : blocked.reason === "html"
+            ? "html-block"
+            : "captcha";
+      const delay = autoResumeDelayMs(blocked.reason);
+      log.warn(`Job ${jobId} blocked (${reason}); auto-resume in ${Math.round(delay / 60000)} min`);
+      this.jobStore?.updateData(jobId, { failure_reason: reason });
+      this.emitStatus(jobId, "paused");
+      this.emit("scrape:blocked", {
+        jobId,
+        reason: blocked.reason,
+        final: true,
+        message: blocked.message,
+      });
+      this.scheduleResume(jobId, delay);
+    } else if (runningJob.stopReason === "pause") {
+      this.emitStatus(jobId, "paused");
+    } else if (runningJob.stopReason === "cancel") {
+      this.emitStatus(jobId, "cancelled");
+      this.emit("job:cancelled", jobId);
+    } else if (incomplete) {
+      // Time limit or unfinished tiles: keep it resumable rather than "completed".
+      this.jobStore?.updateData(jobId, { failure_reason: "time-limit" });
+      this.emitStatus(jobId, "paused");
+    } else {
+      this.emitStatus(jobId, "completed");
+      this.emit("job:completed", jobId);
     }
   }
 
-  /**
-   * Process entries in parallel using a pool of browser pages.
-   * Returns the number of successfully written entries.
-   */
-  private async processEntriesParallel(
-    context: BrowserContext,
-    entries: Entry[],
-    csvPath: string,
-    jobId: string,
-    opts: {
-      extractEmail: boolean;
-      fastMode: boolean;
+  /** Enrich one lead and persist it. */
+  private async processLead(
+    item: LeadItem,
+    o: {
+      jobId: string;
+      csvPath: string;
+      signal: AbortSignal;
       deadline: number;
-      abortController: AbortController;
+      enrich: boolean;
+      fastMode: boolean;
+      placePages: boolean;
       monitorReviews: boolean;
       dateFilter?: ReviewDateFilter;
+      hl: string;
+      browserSlots: Semaphore;
+      identities: IdentityPool;
+      launched: () => LaunchedBrowser;
     }
-  ): Promise<number> {
-    let written = 0;
-    const { extractEmail, fastMode, deadline, abortController, monitorReviews, dateFilter } = opts;
+  ): Promise<void> {
+    if (o.signal.aborted || Date.now() > o.deadline) return; // stays "found"; resume continues it
+    const entry = item.entry;
 
-    // Process in batches of PAGE_POOL_SIZE
-    for (let i = 0; i < entries.length; i += PAGE_POOL_SIZE) {
-      if (abortController.signal.aborted) break;
-
-      const batch = entries.slice(i, i + PAGE_POOL_SIZE);
-      const results = await Promise.allSettled(
-        batch.map(async (entry) => {
-          // Fetch place details if we have a link. Skip once past the deadline
-          // so we still honour max_time, but ALWAYS write the entry afterwards:
-          // the search-level data we already collected must never be discarded
-          // just because collection ran long.
-          // In fast_mode we skip enrichment entirely for maximum throughput.
-          if (!fastMode && entry.link && Date.now() <= deadline) {
-            const placePage = await context.newPage();
-            try {
-              const result = await fetchPlaceDetails(placePage, entry.link, "en", {
-                extractEmail: false,
-                extractReviews: monitorReviews,
-                dateFilter,
-              });
-              Object.assign(entry, result.entry, {
-                userReviewsExtended: result.entry.userReviewsExtended,
-              });
-            } catch {
-              // Place details failed — keep search-level data
-            } finally {
-              await placePage.close().catch(() => {});
-            }
-
-            // Review monitoring: persist this place's reviews so changes
-            // across runs (new / edited / unchanged) can be tracked.
-            if (monitorReviews && this.reviewStore && entry.userReviewsExtended.length > 0) {
-              try {
-                const placeRef = entry.cid || entry.placeId || entry.dataId || entry.link;
-                const counts = this.reviewStore.upsertBatch(
-                  placeRef, jobId, entry.userReviewsExtended
-                );
-                this.emit("reviews:synced", {
-                  jobId,
-                  placeRef,
-                  title: entry.title,
-                  ...counts,
-                });
-              } catch (err) {
-                log.warn("Review monitoring upsert failed:", err);
-              }
-            }
-          }
-
-          // Website enrichment: always scrape the lead's website for emails,
-          // phones, socials, description, and people.  In fast mode we only
-          // visit the homepage (skipSubpages) to keep throughput high.
-          if (!fastMode && entry.webSite && Date.now() <= deadline) {
-            const sitePage = await context.newPage();
-            try {
-              const siteData = await scrapeWebsiteData(sitePage, entry.webSite);
-              entry.emails = siteData.emails;
-              entry.websitePhones = siteData.phones;
-              entry.socials = siteData.socials;
-              entry.websiteDescription = siteData.description;
-              entry.people = siteData.people;
-              entry.phoneType = siteData.phoneType;
-            } catch {
-              entry.emails = [];
-            } finally {
-              await sitePage.close().catch(() => {});
-            }
-
-            // Fallback: if the browser scrape found no emails, try the fast
-            // HTTP-only extractor as a second chance (different code path).
-            if (entry.emails.length === 0) {
-              try {
-                entry.emails = await extractEmailsFromWebsite(entry.webSite);
-              } catch {
-                entry.emails = [];
-              }
-            }
-          } else if (fastMode && entry.webSite && Date.now() <= deadline) {
-            // Fast mode: homepage only — grab emails/phones without crawling
-            // contact or people subpages for maximum throughput.
-            const sitePage = await context.newPage();
-            try {
-              const siteData = await scrapeWebsiteData(sitePage, entry.webSite, { skipSubpages: true });
-              entry.emails = siteData.emails;
-              entry.websitePhones = siteData.phones;
-              entry.socials = siteData.socials;
-              entry.websiteDescription = siteData.description;
-            } catch {
-              entry.emails = [];
-            } finally {
-              await sitePage.close().catch(() => {});
-            }
-          }
-
-          // Write to CSV (async)
-          await appendEntryToCsv(csvPath, entry);
-          return entry;
-        })
-      );
-
-      // Count successes and emit progress
-      for (const result of results) {
-        if (result.status === "fulfilled") {
-          written++;
-          this.emit("scrape:entry", {
-            jobId,
-            title: result.value.title,
-            count: written,
+    // Place page only when the search response can't provide what's asked:
+    // review monitoring / full place pages, or link-only entries (non-geo mode).
+    const needPlacePage = !!entry.link && (o.placePages || o.monitorReviews || !entry.title);
+    if (needPlacePage) {
+      await o.browserSlots.run(async () => {
+        const ctx = item.context ?? (await o.identities.get(o.launched(), null));
+        const placePage = await ctx.newPage();
+        try {
+          const result = await fetchPlaceDetails(placePage, entry.link, o.hl, {
+            extractEmail: false,
+            extractReviews: o.monitorReviews,
+            dateFilter: o.dateFilter,
           });
+          Object.assign(entry, result.entry, {
+            userReviewsExtended: result.entry.userReviewsExtended,
+          });
+        } catch (err) {
+          log.warn(`Place page failed for ${entry.title || entry.link}:`, err);
+        } finally {
+          await placePage.close().catch(() => {});
+        }
+      });
+      if (o.monitorReviews && this.reviewStore && entry.userReviewsExtended.length > 0) {
+        try {
+          const placeRef = entry.cid || entry.placeId || entry.dataId || entry.link;
+          const counts = this.reviewStore.upsertBatch(placeRef, o.jobId, entry.userReviewsExtended);
+          this.emit("reviews:synced", { jobId: o.jobId, placeRef, title: entry.title, ...counts });
+        } catch (err) {
+          log.warn("Review monitoring upsert failed:", err);
         }
       }
     }
 
-    return written;
+    let method: "http" | "browser" | "none" = "none";
+    if (o.enrich && entry.webSite && !o.signal.aborted) {
+      const http = await enrichWebsiteHttp(entry.webSite, {
+        skipSubpages: o.fastMode,
+        signal: o.signal,
+      });
+      let site = http.data;
+      method = "http";
+      if (http.needsBrowser && !o.fastMode && !o.signal.aborted) {
+        method = "browser";
+        site = await o.browserSlots.run(async () => {
+          const ctx = await o.identities.get(o.launched(), null);
+          const sitePage = await ctx.newPage();
+          try {
+            return await scrapeWebsiteData(sitePage, entry.webSite);
+          } catch {
+            return site;
+          } finally {
+            await sitePage.close().catch(() => {});
+          }
+        });
+      }
+      entry.emails = site.emails;
+      entry.websitePhones = site.phones;
+      entry.socials = site.socials;
+      entry.websiteDescription = site.description;
+      entry.people = site.people;
+      entry.phoneType = site.phoneType;
+    }
+    if (o.signal.aborted) return; // partial enrichment: leave it for resume
+
+    this.scanStore?.completePlace(o.jobId, entry);
+    await appendEntryToCsv(o.csvPath, entry);
+    this.emit("scrape:entry", {
+      jobId: o.jobId,
+      keyword: item.keyword,
+      title: entry.title,
+      lat: entry.latitude,
+      lon: entry.longitude,
+      rating: entry.reviewRating,
+      hasEmail: entry.emails.length > 0,
+      hasPhone: !!entry.phone || entry.websitePhones.length > 0,
+      email: entry.emails[0] ?? "",
+      method,
+    });
+  }
+
+  /** Push the persisted totals (unique places, enriched, with email). */
+  private emitCounts(jobId: string): void {
+    if (!this.scanStore) return;
+    this.emit("scrape:counts", { jobId, ...this.scanStore.summary(jobId) });
   }
 
   /**
@@ -489,271 +611,6 @@ export class ScraperEngine {
   }
 
   /**
-   * Cancel a running job by ID.
-   */
-  cancel(jobId: string): void {
-    const running = this.running.get(jobId);
-    if (running) {
-      running.abortController.abort();
-      this.running.delete(jobId);
-    }
-  }
-
-  // ─── Search strategies ──────────────────────────────────────────────────────
-
-  /**
-   * Adaptive grid search: the only way to pull a large number of leads out of
-   * Google Maps.
-   *
-   * A single Google search is capped, so we split the target circle into a
-   * grid of overlapping cells, run one search per cell, then merge and dedupe.
-   *
-   * Phases:
-   *   1. Breadth — every base cell once, centre-outwards, circle-clipped.
-   *   2. Retry   — cells that failed (block / network / consent) get one more
-   *                try at the end instead of silently becoming coverage holes.
-   *   3. Refine  — saturated cells are split into 4 higher-zoom sub-cells,
-   *                recursively, bounded by depth, budget and deadline.
-   *
-   * Every tile emits `scrape:tile` (scanning → outcome) and is appended to
-   * `<jobId>.tiles.jsonl` with status, bytes, latency and attempts.
-   */
-  private async runGridSearch(
-    page: Page,
-    keyword: string,
-    params: {
-      lat: number; lon: number; zoom: number; radius: number; hl: string;
-      jobId: string; deadline: number; abortController: AbortController;
-      transportKind: SearchTransportKind; tileLog: TileLog;
-    }
-  ): Promise<Entry[]> {
-    const MAX_SEARCHES = 3000;
-    const MAX_REFINE_DEPTH = 3;
-    const MIN_CELL_KM = 0.2;
-    const EARLY_BLOCK_WINDOW = 5;        // first N tiles all blocked → stop
-    const MAX_CONSECUTIVE_BLOCKS = 8;    // N blocked tiles in a row → stop
-    const signal = params.abortController.signal;
-
-    // Density-adaptive base zoom: if the first DENSITY_PROBE centre tiles all
-    // hit the result cap, the area is too dense for this zoom (the probe saw
-    // every z16 tile in central Dubai saturate). Re-plan one zoom level finer
-    // instead of quadtree-splitting nearly every tile later.
-    let zoomBump = 0;
-    let plan = planBaseTiles(params.lat, params.lon, params.radius, params.zoom);
-    let gridZoom = plan.gridZoom;
-    let cellSize = plan.cellSizeKm;
-    let baseCells = plan.cells;
-
-    const transport: SearchTransport =
-      params.transportKind === "page"
-        ? pageTransport(page, params.hl)
-        : apiTransport(page.context().request, page, params.hl);
-    await transport.warmUp().catch((err) => log.warn("Warm-up failed:", err));
-
-    log.info(
-      `Adaptive grid search "${keyword}": ${baseCells.length} cells ` +
-      `(cellSize ${cellSize.toFixed(2)}km, radius ${params.radius}m, gridZoom ${gridZoom}, transport ${transport.kind})`
-    );
-    const emitPlan = (replan: boolean): void => {
-      this.emit("scrape:grid", {
-        jobId: params.jobId,
-        keyword,
-        replan,
-        gridZoom,
-        totalCells: baseCells.length,
-        cellSizeKm: cellSize,
-        transport: transport.kind,
-        cells: baseCells.map((c, i) => ({ tile: i + 1, lat: c.lat, lon: c.lon, zoom: gridZoom, sizeKm: cellSize })),
-      });
-    };
-    emitPlan(false);
-
-    const all: Entry[] = [];
-    const seenHere = new Set<string>();
-    let searches = 0;
-    let tileSeq = 0;
-    let consecutiveBlocks = 0;
-    let blocksInWindow = 0;
-    let slowdown = 0; // grows with block outcomes, decays with clean ones
-    let hotCells: SearchCell[] = [];
-    let failedCells: SearchCell[] = [];
-    let probeSaturated = 0;
-
-    const shouldStop = (): boolean =>
-      signal.aborted || Date.now() > params.deadline || searches >= MAX_SEARCHES;
-
-    const pace = (): Promise<void> =>
-      sleep(randomDelay(300 + slowdown * 300, 800 + slowdown * 600), signal);
-
-    const scan = async (
-      cell: SearchCell,
-      phase: "base" | "refine" | "retry",
-      depth: number
-    ): Promise<{ outcome: CellOutcome; results: number }> => {
-      const tile = ++tileSeq;
-      this.emit("scrape:tile", {
-        jobId: params.jobId, keyword, tile, phase, depth,
-        lat: cell.lat, lon: cell.lon, zoom: cell.zoom, sizeKm: cell.sizeKm,
-        status: "scanning",
-      });
-
-      const res = await searchCell(transport, {
-        keyword, lat: cell.lat, lon: cell.lon, zoom: cell.zoom, hl: params.hl,
-        signal,
-        blockCooldownMs: blockCooldownMs(),
-        onWait: (ms, reason) =>
-          this.emit("scrape:blocked", { jobId: params.jobId, keyword, tile, reason, waitMs: ms }),
-      });
-      searches++;
-
-      const inCircle = filterAndSortWithinRadius(res.entries, params.lat, params.lon, params.radius);
-      let newResults = 0;
-      for (const e of inCircle) {
-        const key = e.dataId || e.link || e.title + e.latitude + e.longitude;
-        if (!seenHere.has(key)) {
-          seenHere.add(key);
-          all.push(e);
-          newResults++;
-        }
-      }
-
-      if (BLOCK_OUTCOMES.has(res.outcome)) {
-        consecutiveBlocks++;
-        slowdown = Math.min(slowdown + 1, 10);
-      } else if (res.outcome === "ok" || res.outcome === "empty") {
-        consecutiveBlocks = 0;
-        slowdown = Math.max(0, slowdown - 0.25);
-      }
-
-      params.tileLog.append({
-        ts: new Date().toISOString(), jobId: params.jobId, keyword, tile, phase, depth,
-        lat: cell.lat, lon: cell.lon, zoom: cell.zoom, transport: transport.kind,
-        outcome: res.outcome, results: res.entries.length, newResults,
-        attempts: res.attempts, failureSample: res.failureSample?.slice(0, 500),
-      });
-      const lastAttempt = res.attempts[res.attempts.length - 1];
-      this.emit("scrape:tile", {
-        jobId: params.jobId, keyword, tile, phase, depth,
-        lat: cell.lat, lon: cell.lon, zoom: cell.zoom, sizeKm: cell.sizeKm,
-        status: res.outcome,
-        results: res.entries.length,
-        newResults,
-        attempts: res.attempts.length,
-        httpStatus: lastAttempt?.status ?? 0,
-        detail: lastAttempt?.detail,
-        saturated: res.entries.length >= MAX_RESULTS_PER_SEARCH,
-      });
-      this.emit("scrape:progress", {
-        jobId: params.jobId, keyword,
-        cellsDone: searches, totalCells: baseCells.length,
-        entriesFound: all.length,
-      });
-      log.info(
-        `[${phase}] tile ${tile} z${cell.zoom}: ${res.outcome} ` +
-        `${res.entries.length} results (${newResults} new), ${res.attempts.length} attempt(s)`
-      );
-
-      if (consecutiveBlocks >= MAX_CONSECUTIVE_BLOCKS) {
-        throw new BlockedError(
-          res.outcome,
-          `Google is blocking this connection: ${consecutiveBlocks} tiles in a row returned ${res.outcome}. ` +
-          `Wait at least an hour or use proxies.`
-        );
-      }
-      return { outcome: res.outcome, results: res.entries.length };
-    };
-
-    // ── Phase 1: breadth ────────────────────────────────────────────────
-    for (let ci = 0; ci < baseCells.length; ci++) {
-      if (shouldStop()) break;
-      const c = baseCells[ci]!;
-      const cell: SearchCell = { lat: c.lat, lon: c.lon, zoom: gridZoom, sizeKm: cellSize };
-      const { outcome, results } = await scan(cell, "base", 0);
-
-      if (ci < EARLY_BLOCK_WINDOW && BLOCK_OUTCOMES.has(outcome)) blocksInWindow++;
-      if (ci + 1 === EARLY_BLOCK_WINDOW && blocksInWindow === EARLY_BLOCK_WINDOW) {
-        this.emit("scrape:blocked", { jobId: params.jobId, keyword, reason: outcome, cellsChecked: ci + 1 });
-        throw new BlockedError(
-          outcome,
-          `Google blocked the first ${EARLY_BLOCK_WINDOW} searches (${outcome}). Wait at least an hour or use proxies.`
-        );
-      }
-
-      if (outcome === "ok" && results >= MAX_RESULTS_PER_SEARCH) {
-        hotCells.push(cell);
-        if (ci < DENSITY_PROBE_TILES) probeSaturated++;
-      } else if (outcome !== "ok" && outcome !== "empty" && outcome !== "cancelled") {
-        failedCells.push(cell);
-      }
-
-      if (ci + 1 === DENSITY_PROBE_TILES) {
-        const finer = densityReplan(plan, params.lat, params.lon, params.radius, params.zoom, zoomBump, probeSaturated);
-        if (finer) {
-          zoomBump++;
-          log.info(
-            `Dense area: first ${DENSITY_PROBE_TILES} tiles saturated at z${gridZoom}; ` +
-            `re-planning at z${finer.gridZoom} (${baseCells.length} → ${finer.cells.length} tiles)`
-          );
-          plan = finer;
-          gridZoom = plan.gridZoom;
-          cellSize = plan.cellSizeKm;
-          baseCells = plan.cells;
-          // The coarse probe tiles are re-covered by the finer plan.
-          hotCells = [];
-          failedCells = [];
-          probeSaturated = 0;
-          blocksInWindow = 0;
-          tileSeq = 0;
-          emitPlan(true);
-          ci = -1; // restart the breadth pass on the new plan
-          await pace();
-          continue;
-        }
-      }
-      if (ci < baseCells.length - 1) await pace();
-    }
-
-    // ── Phase 2: retry failed cells once ────────────────────────────────
-    if (failedCells.length > 0 && !shouldStop()) {
-      log.info(`Retrying ${failedCells.length} failed cell(s)...`);
-      for (const cell of failedCells) {
-        if (shouldStop()) break;
-        await pace();
-        await scan(cell, "retry", 0);
-      }
-    }
-
-    // ── Phase 3: refine saturated cells ─────────────────────────────────
-    if (hotCells.length > 0 && !shouldStop()) {
-      log.info(`Refining ${hotCells.length} saturated cell(s) via subdivision...`);
-      const stack: Array<{ cell: SearchCell; depth: number }> = hotCells.map((cell) => ({ cell, depth: 0 }));
-      while (stack.length > 0 && !shouldStop()) {
-        const { cell, depth } = stack.pop()!;
-        for (const sub of subdivideCell(cell)) {
-          if (shouldStop()) break;
-          if (sub.sizeKm < MIN_CELL_KM || depth + 1 > MAX_REFINE_DEPTH) continue;
-          await pace();
-          const { outcome, results } = await scan(sub, "refine", depth + 1);
-          if (
-            outcome === "ok" &&
-            results >= MAX_RESULTS_PER_SEARCH &&
-            depth + 1 < MAX_REFINE_DEPTH &&
-            sub.sizeKm / 2 >= MIN_CELL_KM
-          ) {
-            stack.push({ cell: sub, depth: depth + 1 });
-          }
-        }
-      }
-    }
-
-    log.info(
-      `Adaptive grid search "${keyword}" done: ${all.length} unique entries from ` +
-      `${searches} searches (${hotCells.length} saturated, ${failedCells.length} retried)`
-    );
-    return all;
-  }
-
-  /**
    * Normal mode: navigate to Google Maps, search, scroll to load results,
    * and extract place URLs from the DOM.
    */
@@ -761,8 +618,14 @@ export class ScraperEngine {
     page: Page,
     keyword: string,
     params: {
-      lat: number; lon: number; zoom: number; radius: number;
-      hl: string; maxDepth: number; hasGeo: boolean; jobId: string;
+      lat: number;
+      lon: number;
+      zoom: number;
+      radius: number;
+      hl: string;
+      maxDepth: number;
+      hasGeo: boolean;
+      jobId: string;
     }
   ): Promise<Entry[]> {
     // Build the Google Maps search URL
@@ -834,7 +697,7 @@ export class ScraperEngine {
 
     // Convert links to minimal entries
     const typedLinks: string[] = links;
-    return typedLinks.map((link) => ({ link } as Entry));
+    return typedLinks.map((link) => ({ link }) as Entry);
   }
 
   // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -878,18 +741,23 @@ export class ScraperEngine {
         // Try reject/decline buttons across common languages so EU consent
         // walls don't hide the results feed regardless of the page locale.
         const rejectTexts = [
-          "reject", "decline", // en
-          "ablehnen",          // de
-          "refuser",           // fr
-          "rifiuta",           // it
-          "weigeren",          // nl
-          "recusar",           // pt
-          "odrzuć",            // pl
-          "rechazar",          // es
+          "reject",
+          "decline", // en
+          "ablehnen", // de
+          "refuser", // fr
+          "rifiuta", // it
+          "weigeren", // nl
+          "recusar", // pt
+          "odrzuć", // pl
+          "rechazar", // es
         ];
         const buttons = document.querySelectorAll("button, input[type='submit']");
         for (const btn of buttons) {
-          const text = ((btn as HTMLElement).textContent || (btn as HTMLInputElement).value || "").toLowerCase();
+          const text = (
+            (btn as HTMLElement).textContent ||
+            (btn as HTMLInputElement).value ||
+            ""
+          ).toLowerCase();
           if (rejectTexts.some((t) => text.includes(t))) {
             (btn as HTMLElement).click();
             return;
@@ -902,8 +770,6 @@ export class ScraperEngine {
   }
 
   private emitStatus(jobId: string, status: string): void {
-    // Persist to the job store so the status survives restarts and is
-    // returned by polling, then notify the renderer for instant updates.
     this.jobStore?.updateStatus(jobId, status);
     this.emit("job:status", { id: jobId, status });
   }

@@ -24,6 +24,8 @@ export const ScrapeStartSchema = z.object({
   monitor_reviews: z.boolean().default(false),
   /** How grid searches are sent: "api" (Playwright request) or "page" (fetch in Chromium). */
   search_transport: z.enum(["api", "page"]).optional(),
+  /** Visit each place page for owner, review snippets and rating breakdown (slow). */
+  place_pages: z.boolean().default(false),
   reviews_after: z.string().optional(),
   reviews_before: z.string().optional(),
 });

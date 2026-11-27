@@ -58,7 +58,9 @@ export function deobfuscateEmails(text: string): string[] {
     /([a-z0-9._%+-]+)\s*(?:\[\s*at\s*\]|\(\s*at\s*\)|\{\s*at\s*\})\s*([a-z0-9-]+(?:(?:\s*(?:\[\s*dot\s*\]|\(\s*dot\s*\)|\{\s*dot\s*\})\s*|\.)[a-z0-9-]+)+)/gi;
   const out: string[] = [];
   for (const m of text.matchAll(re)) {
-    const domain = m[2]!.replace(/\s*(?:\[\s*dot\s*\]|\(\s*dot\s*\)|\{\s*dot\s*\})\s*/gi, ".").replace(/\s+/g, "");
+    const domain = m[2]!
+      .replace(/\s*(?:\[\s*dot\s*\]|\(\s*dot\s*\)|\{\s*dot\s*\})\s*/gi, ".")
+      .replace(/\s+/g, "");
     out.push(`${m[1]}@${domain}`.toLowerCase());
   }
   return out;
@@ -82,14 +84,22 @@ function isSocial(url: string): boolean {
 }
 
 /** Walk JSON-LD (objects, arrays, @graph) collecting contact fields. */
-function collectJsonLd(node: unknown, acc: { emails: string[]; phones: string[]; socials: string[]; description: string }): void {
+function collectJsonLd(
+  node: unknown,
+  acc: { emails: string[]; phones: string[]; socials: string[]; description: string }
+): void {
   if (Array.isArray(node)) {
     for (const n of node) collectJsonLd(n, acc);
     return;
   }
   if (!node || typeof node !== "object") return;
   const o = node as Record<string, unknown>;
-  const str = (v: unknown): string[] => (typeof v === "string" ? [v] : Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  const str = (v: unknown): string[] =>
+    typeof v === "string"
+      ? [v]
+      : Array.isArray(v)
+        ? v.filter((x): x is string => typeof x === "string")
+        : [];
   for (const e of str(o.email)) acc.emails.push(e.replace(/^mailto:/i, ""));
   for (const t of str(o.telephone)) acc.phones.push(t);
   for (const s of str(o.sameAs)) if (isSocial(s)) acc.socials.push(s);
@@ -112,7 +122,12 @@ export function extractFromHtml(html: string, pageUrl: string): HtmlExtract {
   }
 
   // JSON-LD first: the most structured source.
-  const ld = { emails: [] as string[], phones: [] as string[], socials: [] as string[], description: "" };
+  const ld = {
+    emails: [] as string[],
+    phones: [] as string[],
+    socials: [] as string[],
+    description: "",
+  };
   $('script[type="application/ld+json"]').each((_, el) => {
     try {
       collectJsonLd(JSON.parse($(el).text()), ld);
@@ -136,7 +151,10 @@ export function extractFromHtml(html: string, pageUrl: string): HtmlExtract {
   });
 
   $("a[href^='mailto:' i]").each((_, el) => {
-    const v = ($(el).attr("href") ?? "").replace(/^mailto:/i, "").split("?")[0]!.trim();
+    const v = ($(el).attr("href") ?? "")
+      .replace(/^mailto:/i, "")
+      .split("?")[0]!
+      .trim();
     if (v.includes("@")) emails.push(decodeURIComponent(v));
   });
   $("[data-email], [data-mail], [data-contact], [data-contact-email]").each((_, el) => {
@@ -190,8 +208,13 @@ export function extractFromHtml(html: string, pageUrl: string): HtmlExtract {
     const last = pathPart.split("/").filter(Boolean).pop() ?? "";
     const text = $(el).text().trim().toLowerCase();
     const matches = (hints: string[]) =>
-      hints.some((h) => last === h || last.startsWith(h + "-") || last.startsWith(h + ".") || pathPart.includes(`/${h}/`)) ||
-      hints.some((h) => text === h || text === `${h} us`);
+      hints.some(
+        (h) =>
+          last === h ||
+          last.startsWith(h + "-") ||
+          last.startsWith(h + ".") ||
+          pathPart.includes(`/${h}/`)
+      ) || hints.some((h) => text === h || text === `${h} us`);
     const clean = abs.split("#")[0]!;
     if (matches(CONTACT_PATH_HINTS) && !seenContact.has(clean)) {
       seenContact.add(clean);
@@ -252,7 +275,9 @@ export function extractFromHtml(html: string, pageUrl: string): HtmlExtract {
  * Heuristic: the page is a client-rendered shell (React/Vue/Wix app) whose
  * content only exists after JavaScript runs, so an HTTP fetch saw nothing.
  */
-export function looksLikeJsShell(x: Pick<HtmlExtract, "textLength" | "scriptCount" | "emails" | "phones">): boolean {
+export function looksLikeJsShell(
+  x: Pick<HtmlExtract, "textLength" | "scriptCount" | "emails" | "phones">
+): boolean {
   if (x.emails.length > 0 || x.phones.length > 0) return false;
   return x.textLength < 250 && x.scriptCount >= 3;
 }

@@ -46,7 +46,8 @@ describe.skipIf(!nativeAvailable)("ScanStore", () => {
     s.completePlace("j", { ...entry("a"), emails: ["x@y.com"] });
     expect(s.pendingPlaces("j").map((p) => p.entry.title)).toEqual(["Place b"]);
     expect(s.summary("j")).toMatchObject({ places: 2, placesDone: 1, withEmail: 1, withPhone: 1 });
-    expect([...s.iteratePlaces("j")].map((e) => e.title)).toEqual(["Place a", "Place b"]);
+    expect(s.places("j").map((e) => e.title)).toEqual(["Place a", "Place b"]);
+    expect(s.places("j", { limit: 1, offset: 1 }).map((e) => e.title)).toEqual(["Place b"]);
     expect(s.placeKeys("j")).toEqual(new Set([placeKey(entry("a")), placeKey(entry("b"))]));
   });
 

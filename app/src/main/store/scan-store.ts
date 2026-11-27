@@ -102,7 +102,9 @@ const SCHEMA = `
 `;
 
 /** Stable dedupe key: Google's feature id, then link, then title+coords. */
-export function placeKey(e: Pick<Entry, "dataId" | "link" | "title" | "latitude" | "longitude">): string {
+export function placeKey(
+  e: Pick<Entry, "dataId" | "link" | "title" | "latitude" | "longitude">
+): string {
   return e.dataId || e.link || `${e.title}|${e.latitude.toFixed(5)}|${e.longitude.toFixed(5)}`;
 }
 
@@ -124,16 +126,36 @@ export class ScanStore {
 
   getPlan(jobId: string, keyword: string): KeywordPlanRow | undefined {
     const r = this.db
-      .prepare("SELECT keyword, grid_zoom, cell_size_km, zoom_bump, state FROM keyword_plans WHERE job_id = ? AND keyword = ?")
-      .get(jobId, keyword) as { keyword: string; grid_zoom: number; cell_size_km: number; zoom_bump: number; state: KeywordPlanRow["state"] } | undefined;
-    return r && { keyword: r.keyword, gridZoom: r.grid_zoom, cellSizeKm: r.cell_size_km, zoomBump: r.zoom_bump, state: r.state };
+      .prepare(
+        "SELECT keyword, grid_zoom, cell_size_km, zoom_bump, state FROM keyword_plans WHERE job_id = ? AND keyword = ?"
+      )
+      .get(jobId, keyword) as
+      | {
+          keyword: string;
+          grid_zoom: number;
+          cell_size_km: number;
+          zoom_bump: number;
+          state: KeywordPlanRow["state"];
+        }
+      | undefined;
+    return (
+      r && {
+        keyword: r.keyword,
+        gridZoom: r.grid_zoom,
+        cellSizeKm: r.cell_size_km,
+        zoomBump: r.zoom_bump,
+        state: r.state,
+      }
+    );
   }
 
   /** Save a (re)plan for a keyword, replacing its previous base tiles. */
   savePlan(jobId: string, plan: KeywordPlanRow, cells: Array<{ lat: number; lon: number }>): void {
     const now = new Date().toISOString();
     this.db.transaction(() => {
-      this.db.prepare("DELETE FROM tiles WHERE job_id = ? AND keyword = ?").run(jobId, plan.keyword);
+      this.db
+        .prepare("DELETE FROM tiles WHERE job_id = ? AND keyword = ?")
+        .run(jobId, plan.keyword);
       this.db
         .prepare(
           `INSERT INTO keyword_plans (job_id, keyword, grid_zoom, cell_size_km, zoom_bump, state)
@@ -146,12 +168,16 @@ export class ScanStore {
         `INSERT INTO tiles (job_id, keyword, tile, parent, phase, depth, lat, lon, zoom, size_km, status, updated_at)
          VALUES (?, ?, ?, NULL, 'base', 0, ?, ?, ?, ?, 'queued', ?)`
       );
-      cells.forEach((c, i) => ins.run(jobId, plan.keyword, i + 1, c.lat, c.lon, plan.gridZoom, plan.cellSizeKm, now));
+      cells.forEach((c, i) =>
+        ins.run(jobId, plan.keyword, i + 1, c.lat, c.lon, plan.gridZoom, plan.cellSizeKm, now)
+      );
     })();
   }
 
   setPlanState(jobId: string, keyword: string, state: KeywordPlanRow["state"]): void {
-    this.db.prepare("UPDATE keyword_plans SET state = ? WHERE job_id = ? AND keyword = ?").run(state, jobId, keyword);
+    this.db
+      .prepare("UPDATE keyword_plans SET state = ? WHERE job_id = ? AND keyword = ?")
+      .run(state, jobId, keyword);
   }
 
   // ─── Tiles ──────────────────────────────────────────────────────────────
@@ -159,7 +185,9 @@ export class ScanStore {
   tiles(jobId: string, keyword?: string): TileRow[] {
     const rows = (
       keyword
-        ? this.db.prepare("SELECT * FROM tiles WHERE job_id = ? AND keyword = ? ORDER BY tile").all(jobId, keyword)
+        ? this.db
+            .prepare("SELECT * FROM tiles WHERE job_id = ? AND keyword = ? ORDER BY tile")
+            .all(jobId, keyword)
         : this.db.prepare("SELECT * FROM tiles WHERE job_id = ? ORDER BY keyword, tile").all(jobId)
     ) as Array<Record<string, unknown>>;
     return rows.map((r) => ({
@@ -198,7 +226,9 @@ export class ScanStore {
 
   /** On resume, tiles left "scanning" by a crash go back to the queue. */
   requeueInterruptedTiles(jobId: string): void {
-    this.db.prepare("UPDATE tiles SET status = 'queued' WHERE job_id = ? AND status = 'scanning'").run(jobId);
+    this.db
+      .prepare("UPDATE tiles SET status = 'queued' WHERE job_id = ? AND status = 'scanning'")
+      .run(jobId);
   }
 
   // ─── Places ─────────────────────────────────────────────────────────────
@@ -245,7 +275,9 @@ export class ScanStore {
   /** Places discovered but not yet enriched (resume feeds these back in). */
   pendingPlaces(jobId: string): Array<{ keyword: string; entry: Entry }> {
     const rows = this.db
-      .prepare("SELECT keyword, entry_json FROM places WHERE job_id = ? AND stage = 'found' ORDER BY seq")
+      .prepare(
+        "SELECT keyword, entry_json FROM places WHERE job_id = ? AND stage = 'found' ORDER BY seq"
+      )
       .all(jobId) as Array<{ keyword: string; entry_json: string }>;
     return rows.map((r) => ({ keyword: r.keyword, entry: JSON.parse(r.entry_json) as Entry }));
   }
@@ -258,14 +290,10 @@ export class ScanStore {
     return rows.map((r) => JSON.parse(r.entry_json) as Entry);
   }
 
-  /** Iterate all places without loading them all at once (large exports). */
-  *iteratePlaces(jobId: string): Generator<Entry> {
-    const stmt = this.db.prepare("SELECT entry_json FROM places WHERE job_id = ? ORDER BY seq");
-    for (const r of stmt.iterate(jobId) as Iterable<{ entry_json: string }>) yield JSON.parse(r.entry_json) as Entry;
-  }
-
   placeKeys(jobId: string): Set<string> {
-    const rows = this.db.prepare("SELECT place_key FROM places WHERE job_id = ?").all(jobId) as Array<{ place_key: string }>;
+    const rows = this.db
+      .prepare("SELECT place_key FROM places WHERE job_id = ?")
+      .all(jobId) as Array<{ place_key: string }>;
     return new Set(rows.map((r) => r.place_key));
   }
 
@@ -283,7 +311,12 @@ export class ScanStore {
         `SELECT COUNT(*) AS places, SUM(stage = 'done') AS done, SUM(has_email) AS email, SUM(has_phone) AS phone
          FROM places WHERE job_id = ?`
       )
-      .get(jobId) as { places: number; done: number | null; email: number | null; phone: number | null };
+      .get(jobId) as {
+      places: number;
+      done: number | null;
+      email: number | null;
+      phone: number | null;
+    };
     return {
       tilesTotal: t.total,
       tilesDone: t.done ?? 0,
@@ -297,7 +330,8 @@ export class ScanStore {
 
   deleteJob(jobId: string): void {
     this.db.transaction(() => {
-      for (const t of ["keyword_plans", "tiles", "places"]) this.db.prepare(`DELETE FROM ${t} WHERE job_id = ?`).run(jobId);
+      for (const t of ["keyword_plans", "tiles", "places"])
+        this.db.prepare(`DELETE FROM ${t} WHERE job_id = ?`).run(jobId);
     })();
   }
 

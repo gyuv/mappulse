@@ -11,12 +11,7 @@
  */
 import dns from "dns/promises";
 import { extractFromHtml, looksLikeJsShell, type HtmlExtract } from "./site-extract";
-import {
-  classifyPhoneType,
-  MAX_PEOPLE,
-  normalizeUrl,
-  type WebsiteData,
-} from "./website-scraper";
+import { classifyPhoneType, MAX_PEOPLE, normalizeUrl, type WebsiteData } from "./website-scraper";
 
 const FETCH_TIMEOUT_MS = 10_000;
 const MAX_BODY_BYTES = 3 * 1024 * 1024;
@@ -57,7 +52,10 @@ async function fetchHtml(url: string, signal?: AbortSignal): Promise<FetchedPage
     const server = (res.headers.get("server") ?? "").toLowerCase();
     const botWall =
       (res.status === 403 || res.status === 503 || res.status === 429) &&
-      (server.includes("cloudflare") || res.headers.has("cf-mitigated") || server.includes("akamai") || server.includes("ddos"));
+      (server.includes("cloudflare") ||
+        res.headers.has("cf-mitigated") ||
+        server.includes("akamai") ||
+        server.includes("ddos"));
     const type = res.headers.get("content-type") ?? "";
     if (!/text\/html|application\/xhtml|text\/plain/i.test(type) && res.ok) {
       return { url: res.url, status: res.status, html: "", botWall: false };
@@ -125,7 +123,9 @@ export function emailDomainAcceptsMail(domain: string): Promise<boolean> {
 }
 
 async function filterDeliverable(emails: string[]): Promise<string[]> {
-  const checks = await Promise.all(emails.map((e) => emailDomainAcceptsMail(e.split("@")[1] ?? "")));
+  const checks = await Promise.all(
+    emails.map((e) => emailDomainAcceptsMail(e.split("@")[1] ?? ""))
+  );
   return emails.filter((_, i) => checks[i]);
 }
 
@@ -138,14 +138,22 @@ function emptyData(): WebsiteData {
 function merge(into: WebsiteData, x: HtmlExtract): void {
   const add = (arr: string[], vals: string[], norm: (s: string) => string) => {
     const seen = new Set(arr.map(norm));
-    for (const v of vals) if (!seen.has(norm(v))) { seen.add(norm(v)); arr.push(v); }
+    for (const v of vals)
+      if (!seen.has(norm(v))) {
+        seen.add(norm(v));
+        arr.push(v);
+      }
   };
   add(into.emails, x.emails, (s) => s.toLowerCase());
   add(into.phones, x.phones, (s) => s.replace(/\D/g, ""));
   add(into.socials, x.socials, (s) => s.toLowerCase().replace(/\/+$/, ""));
   if (!into.description && x.description) into.description = x.description;
   const names = new Set(into.people.map((p) => p.name.toLowerCase()));
-  for (const p of x.people) if (!names.has(p.name.toLowerCase())) { names.add(p.name.toLowerCase()); into.people.push(p); }
+  for (const p of x.people)
+    if (!names.has(p.name.toLowerCase())) {
+      names.add(p.name.toLowerCase());
+      into.people.push(p);
+    }
 }
 
 export async function enrichWebsiteHttp(
@@ -161,11 +169,18 @@ export async function enrichWebsiteHttp(
   // waste a browser page (measured: dead sites cost 10 s HTTP + 5 s browser).
   if (!home) return { data, needsBrowser: false, reason: "network", pagesFetched: 0 };
   if (home.botWall) return { data, needsBrowser: true, reason: "bot-wall", pagesFetched: 1 };
-  if (home.status >= 400) return { data, needsBrowser: home.status >= 500 || home.status === 403, reason: "http-error", pagesFetched: 1 };
+  if (home.status >= 400)
+    return {
+      data,
+      needsBrowser: home.status >= 500 || home.status === 403,
+      reason: "http-error",
+      pagesFetched: 1,
+    };
   if (!home.html) return { data, needsBrowser: false, reason: "not-html", pagesFetched: 1 };
 
   const homeX = extractFromHtml(home.html, home.url);
-  if (looksLikeJsShell(homeX)) return { data, needsBrowser: true, reason: "js-shell", pagesFetched: 1 };
+  if (looksLikeJsShell(homeX))
+    return { data, needsBrowser: true, reason: "js-shell", pagesFetched: 1 };
   merge(data, homeX);
   let pages = 1;
 
