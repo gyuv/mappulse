@@ -26,11 +26,11 @@ A cross-platform Electron app that scrapes Google Maps for business data using a
 
 ## How It Works
 
-1. **Set your target** — Enter business keywords (e.g. "restaurants", "dentists"), pick a location on the interactive map, and set the search radius.
-2. **Choose a strategy** — Pick from Quick, Standard, Detailed, or Deep presets that control zoom level, scroll depth, and pacing. Optionally enable website enrichment and proxy rotation.
-3. **Start scraping** — The engine divides the area into an adaptive geographic grid, scanning each cell to bypass Google's ~100 results-per-search limit. Dense areas are automatically subdivided for full coverage.
-4. **Enrich leads** — With enrichment enabled, a real browser visits each business's website to extract emails, phone numbers, social media links, and descriptions.
-5. **Export to CSV** — Results stream to disk in real time as they're discovered. Open the CSV in Excel, Sheets, or your CRM.
+1. **Set your target** — Enter business keywords (e.g. "restaurants", "dentists"), pick a location on the map, and set the radius. The map shows exactly which tiles will be searched.
+2. **Watch it scan, tile by tile** — The area is split into a grid of tiles, scanned from the centre outwards. Each tile lights up on the map as it is searched: green (results), grey (empty), red (rate-limited), purple (CAPTCHA). Click any tile to see why it got its colour.
+3. **Leads stream in** — Each business arrives with its Google details straight from the search response, and its website is checked for emails, phones and socials (plain HTTP first; a real browser only when a site needs JavaScript). Leads appear as pins within seconds of starting.
+4. **Pause, quit, resume** — Every tile and lead is checkpointed. Pause any time, close the app, or lose power: Resume continues from the last tile. If Google blocks the connection, the job pauses itself and resumes automatically after a cool-down.
+5. **Export** — View results in the app (filter by "has email") or export a CSV that opens cleanly in Excel, Sheets or your CRM.
 
 ---
 
@@ -44,11 +44,11 @@ Each scraped business includes 30+ data points:
 | Contact | Phone, website, emails (from website), additional phones |
 | Location | Full address, lat/lng, plus code, timezone, street view URL |
 | Social & Web | Social media profiles, website description, key people |
-| Ratings | Overall rating, review count, per-rating breakdown, sub-ratings |
-| Reviews | Full review text, author, date, rating, images, owner replies |
+| Ratings | Overall rating, review count; per-rating breakdown and sub-ratings with *Full place pages* |
+| Reviews | Review snippets with *Full place pages*; full review history with *Monitor reviews* |
 | Hours | Opening hours per day, popular times heatmap |
 | Media | Photos, thumbnails, menu links, reservation & ordering links |
-| Metadata | Google Maps link, place ID, CID, owner info, credits cards accepted |
+| Metadata | Google Maps link, place ID, CID, credit cards accepted; owner info with *Full place pages* |
 
 ---
 
@@ -58,21 +58,25 @@ Each scraped business includes 30+ data points:
 
 | Feature | Description |
 |---------|-------------|
-| Adaptive Grid Search | Divides the target radius into geographic cells, subdividing dense areas automatically to capture results beyond Google's ~100-per-search limit |
-| Search Strategy Presets | One-click profiles — Quick, Standard, Detailed, Deep — that tune zoom, scroll depth, and speed |
-| Website Enrichment | Visits each lead's website with a real browser to extract emails, phone numbers, social media links, descriptions, and key people |
-| Review Extraction | RPC-based pagination via Google's batchexecute endpoint with DOM scraping fallback, plus date-range filtering |
-| Real-time CSV Export | Results stream to disk as they're found — no waiting for the full job to finish |
-| Job Management | Persistent job history with status tracking, cancellation, and resume |
+| Live tile map | Every grid tile shows its status, result count, HTTP code and retries in real time; a side panel shows leads, emails found, ETA and an activity log |
+| Checkpoint & resume | Tiles and leads are saved in SQLite as they happen. Pause / Resume, crash or restart recovery ("interrupted" jobs), and resume after the time limit |
+| Adaptive grid | Circle-clipped, centre-out tiles; dense areas re-plan one zoom finer, and tiles whose results are genuinely packed inside them are split into four |
+| Full details without page visits | Name, phone, website, address, hours, rating, categories, place ID and more come straight from the search response, with no per-place page load |
+| Streaming pipeline | Leads are enriched by parallel workers while scanning continues, so the first leads arrive in seconds |
+| HTTP-first website enrichment | Emails from mailto, text, JSON-LD and Cloudflare-protected addresses; phones, socials, contact and team pages; email domains checked for MX records; browser fallback only for JavaScript-only sites |
+| Optional full place pages | Owner, review snippets and rating breakdown (slower), plus review monitoring across runs |
+| Exports | Paged results view with filters; CSV export with Excel-friendly UTF-8 |
 
 ### Resilience & Anti-Detection
 
 | Feature | Description |
 |---------|-------------|
-| Proxy Rotation | Health-checks proxies upfront, rotates through healthy ones with randomized pacing |
-| User-Agent Rotation | Cycles through a pool of realistic browser fingerprints per context |
-| Block Detection & Cooldown | Detects CAPTCHA / consent walls and enters a configurable cooldown before retrying |
-| Browser Crash Recovery | Automatically relaunches Chromium on fatal crashes mid-job |
+| Real browser fingerprint | Uses your installed Google Chrome when available, through Patchright (a patched Playwright without the usual automation leaks), with a user agent that matches the browser exactly |
+| Persistent sessions | One warmed browser identity (cookies, consent) per exit IP, reused across keywords and jobs |
+| Clear failure reasons | Every search is classified (ok, empty, consent, 429, CAPTCHA, block page, parse error, network) and logged per tile |
+| Smart blocking response | Consent walls are accepted automatically; 429s honour Retry-After; repeated blocks pause the job and auto-resume after 20–60 min instead of hammering Google |
+| Proxies | http / https / socks5 with username and password; each proxy is health-checked with a reason (auth, blocked, unreachable). Website checks go direct, saving proxy bandwidth |
+| Browser crash recovery | Relaunches the browser and continues |
 
 ### Desktop App
 
@@ -91,9 +95,9 @@ Each scraped business includes 30+ data points:
 |-------|------------|
 | Desktop Shell | Electron 33 |
 | Frontend | React 18, Vite 6, Tailwind CSS 4, Radix UI, TanStack Query |
-| Scraping | Playwright (headless Chromium) |
+| Scraping | Patchright (patched Playwright) driving Google Chrome; plain HTTP for search and websites |
 | Data Parsing | Cheerio, Zod validation |
-| Storage | better-sqlite3 (local job/review store) |
+| Storage | better-sqlite3: jobs, checkpoint (tiles + leads), reviews |
 | Map UI | Leaflet + react-leaflet |
 | Testing | Vitest |
 
@@ -110,11 +114,11 @@ Each scraped business includes 30+ data points:
 
 ```bash
 cd app
-npm install
+npm ci
 npm run dev
 ```
 
-This compiles the main/preload processes, starts the Vite dev server, and launches Electron with hot reload.
+This compiles the main/preload processes, starts the Vite dev server, and launches Electron with hot reload. Scraping uses your installed Google Chrome if present (recommended); otherwise install the built-in browser from Settings.
 
 ### Build
 
@@ -129,10 +133,22 @@ Build artifacts land in `app/release/`.
 ### Test
 
 ```bash
-npm run test          # run all tests
-npm run test:watch    # watch mode
-npm run test:coverage # with coverage report
+npm test              # all tests (fetches a Node build of SQLite on first run)
+npm run typecheck     # renderer, main and preload
+npm run lint          # ESLint (type-aware)
+npm run format:check  # Prettier
 ```
+
+CI runs all of these on every pull request.
+
+### Block probe
+
+```bash
+npm run probe -- --keyword "dentist" --lat 25.08 --lon 55.14 --tiles 20
+npm run probe -- --keyword x --lat 25.08 --lon 55.14 --fingerprint   # what Google can see about the browser
+```
+
+Scans a few tiles with no retries and prints each search's outcome, HTTP status, size and latency, stopping early if Google starts blocking. Use it to check whether a connection or proxy is being rate-limited before running a big job.
 
 ---
 
@@ -142,8 +158,9 @@ npm run test:coverage # with coverage report
 ├── app/                        Electron desktop application
 │   ├── src/
 │   │   ├── main/              Main process
-│   │   │   ├── scraper/       Scraping engine, grid, proxy, resilience, enrichment
-│   │   │   ├── store/         SQLite persistence (jobs, reviews)
+│   │   │   ├── scraper/       Engine, grid scanner, pipeline, search, enrichment, browser, proxies
+│   │   │   ├── store/         SQLite persistence (jobs, checkpoint, reviews)
+│   │   │   ├── probe.ts       Block/fingerprint probe CLI
 │   │   │   ├── ipc.ts         IPC handlers (renderer ↔ main)
 │   │   │   └── updater.ts     Auto-update logic
 │   │   ├── preload/           Context bridge
@@ -151,7 +168,8 @@ npm run test:coverage # with coverage report
 │   └── scripts/               Build helpers (browser bundling)
 ├── website/                   Download landing page (Vercel + GitHub Pages)
 ├── assets/                    README images
-└── .github/workflows/         CI/CD (deploy website on push to main)
+├── docs/                      Review, measurements and the Rust/Tauri plan
+└── .github/workflows/         CI (checks on every PR), releases, website deploy
 ```
 
 ---
@@ -229,6 +247,6 @@ xattr -cr /Applications/MapReach.app
 
 <div align="center">
 
-**Built with Electron + Playwright + React**
+**Built with Electron + Patchright + React**
 
 </div>
