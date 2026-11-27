@@ -121,14 +121,14 @@ interface ScrapeConfigPanelProps {
   running?: boolean;
 }
 
-/** A short note under a field. `warn` is an amber plate under ink text. */
+/** A short note under a field. `warn` is an orange wash, per the state contract. */
 function Hint({ children, tone = "info" }: { children: React.ReactNode; tone?: "info" | "warn" }) {
   return (
     <p
       className={cn(
         "text-xs leading-snug",
         tone === "warn"
-          ? "border-2 border-foreground bg-amber px-2 py-1.5 text-foreground"
+          ? "rounded-[6px] bg-[var(--tint-warning)] px-2 py-1.5 text-[var(--text-warning)]"
           : "text-muted-foreground"
       )}
     >
@@ -151,15 +151,15 @@ function Section({
 }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <Collapsible open={open} onOpenChange={setOpen} className="border-b-2 border-foreground">
-      <CollapsibleTrigger className="group flex h-11 w-full cursor-pointer items-center gap-3 px-4 text-left text-sm font-extrabold transition-colors duration-[var(--dur-micro)] hover:bg-muted">
-        <span className="flex h-6 w-6 shrink-0 items-center justify-center bg-foreground text-xs text-background">
+    <Collapsible open={open} onOpenChange={setOpen} className="border-b border-[var(--color-rule)]">
+      <CollapsibleTrigger className="group flex h-11 w-full cursor-pointer items-center gap-2.5 rounded-[var(--radius-control)] px-3 text-left text-sm font-semibold transition-colors duration-[var(--dur-micro)] hover:bg-[var(--color-fill-1)]">
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] bg-[var(--color-fill-3)] text-xs font-medium text-[var(--color-muted)]">
           {step}
         </span>
         <span className="flex-1">{title}</span>
         <ChevronDown
           className={cn(
-            "h-4 w-4 transition-transform duration-[var(--dur-micro)]",
+            "h-4 w-4 text-[var(--color-muted)] transition-transform duration-[var(--dur-micro)]",
             open && "rotate-180"
           )}
         />
@@ -206,10 +206,10 @@ export function ScrapeConfigPanel({
   return (
     <form
       onSubmit={handleSubmit}
-      className="flex h-full w-[22rem] shrink-0 flex-col border-r-2 border-foreground bg-background"
+      className="flex h-full w-[clamp(17rem,24vw,22rem)] shrink-0 flex-col border-r border-[var(--color-rule)] bg-background"
       aria-label="New scan"
     >
-      <div className="border-b-2 border-foreground px-4 pb-3 pt-4">
+      <div className="border-b border-[var(--color-rule)] px-4 pb-3 pt-4">
         <h2 className="text-lg">New scan</h2>
         <p className="mt-1 text-xs text-muted-foreground">
           Click the map to set the centre; drag the marker to fine-tune.
@@ -322,7 +322,7 @@ export function ScrapeConfigPanel({
           <div className="space-y-2">
             <div className="flex items-baseline justify-between">
               <FieldLabel>Radius</FieldLabel>
-              <span className="text-sm font-extrabold">{radiusLabel}</span>
+              <span className="num text-sm font-semibold">{radiusLabel}</span>
             </div>
             <Slider
               min={500}
@@ -512,25 +512,27 @@ export function ScrapeConfigPanel({
       </div>
 
       {/* The plate: what this scan will cost, then the one action. */}
-      <div className="border-t-2 border-foreground bg-board p-4 text-board-ink">
-        <dl className="mb-3 grid grid-cols-2 gap-3">
-          <div>
+      <div className="border-t border-[var(--board-rule)] bg-board p-4 text-board-ink">
+        {/* Wraps rather than clips: the panel narrows with the window and a
+            six-figure estimate does not fit two columns at that width. */}
+        <dl className="mb-3 flex flex-wrap items-start gap-x-6 gap-y-2">
+          <div className="min-w-0">
             <dt className="text-xs font-medium text-board-muted">Tile searches</dt>
-            <dd className="text-2xl font-extrabold leading-tight text-amber">
+            <dd className="num text-[1.4rem] font-semibold leading-tight tracking-[-0.02em] whitespace-nowrap text-board-ink">
               {totalSearches.toLocaleString()}
             </dd>
           </div>
-          <div>
+          <div className="min-w-0">
             <dt className="text-xs font-medium text-board-muted">Estimated leads</dt>
-            <dd className="text-2xl font-extrabold leading-tight text-amber">
-              {fmt(estLow)} to {fmt(estHigh)}
+            <dd className="num text-[1.4rem] font-semibold leading-tight tracking-[-0.02em] whitespace-nowrap text-board-ink">
+              {fmt(estLow)}–{fmt(estHigh)}
             </dd>
           </div>
         </dl>
         <Button
           type="submit"
           size="lg"
-          className="w-full hover:border-board-ink hover:bg-board-ink hover:text-board"
+          className="w-full bg-[var(--color-accent)] text-[var(--color-accent-ink)]"
           disabled={starting || running}
         >
           {running ? (

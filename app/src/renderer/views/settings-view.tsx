@@ -133,15 +133,19 @@ export function SettingsView() {
                     onClick={() => setTheme(t)}
                     aria-pressed={theme === t}
                     className={cn(
-                      "flex items-center gap-2.5 border-2 px-4 py-3 text-sm font-medium transition-colors duration-[var(--dur-micro)] cursor-pointer",
+                      "flex items-center gap-2.5 rounded-[var(--radius-control)] border px-4 py-3 text-sm font-medium transition-colors duration-[var(--dur-micro)] cursor-pointer",
                       theme === t
-                        ? "border-foreground bg-foreground text-background"
-                        : "border-foreground text-foreground hover:bg-muted"
+                        ? "border-[var(--color-accent)] bg-[var(--tint-accent)] text-[var(--text-accent)]"
+                        : "border-[var(--color-rule)] bg-[var(--color-paper-3)] text-foreground hover:bg-[var(--color-fill-1)]"
                     )}
                   >
-                    {t === "light" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                    {t === "light" ? (
+                      <Sun className="h-[15px] w-[15px]" />
+                    ) : (
+                      <Moon className="h-[15px] w-[15px]" />
+                    )}
                     <span>{t === "light" ? "Platform (light)" : "Night (dark)"}</span>
-                    {theme === t && <Check className="ml-auto h-4 w-4" />}
+                    {theme === t && <Check className="ml-auto h-[15px] w-[15px]" />}
                   </button>
                 ))}
               </div>
@@ -160,7 +164,7 @@ export function SettingsView() {
               <div className="flex items-center gap-2 text-sm">
                 {appInfo.browser === "system-chrome" ? (
                   <>
-                    <span className="flex h-6 w-6 items-center justify-center bg-foreground text-background">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-[6px] bg-[var(--tint-success)] text-[var(--text-success)]">
                       <Check className="h-3.5 w-3.5" />
                     </span>
                     <span>Google Chrome found and used automatically (recommended)</span>

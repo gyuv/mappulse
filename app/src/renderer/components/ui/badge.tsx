@@ -2,24 +2,28 @@ import { cva, type VariantProps } from "class-variance-authority";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-const badgeVariants = cva("inline-flex items-center border-2 px-1.5 py-px text-xs font-medium", {
-  variants: {
-    variant: {
-      /** live: running, scanning */
-      default: "border-primary bg-primary text-primary-foreground",
-      secondary: "border-border bg-secondary text-secondary-foreground",
-      destructive: "border-destructive bg-transparent text-destructive",
-      /** done: an ink plate */
-      success: "border-foreground bg-foreground text-background",
-      /** needs attention: amber under ink text, like a late departure */
-      warning: "border-foreground bg-amber text-foreground",
-      outline: "border-foreground text-foreground",
+// Apple tags: a colour wash with darkened text, never a solid plate.
+const badgeVariants = cva(
+  "inline-flex items-center gap-1 rounded-full border-0 px-2 py-0.5 text-xs font-medium",
+  {
+    variants: {
+      variant: {
+        /** live: running, scanning */
+        default: "bg-[var(--tint-accent)] text-[var(--text-accent)]",
+        secondary: "bg-[var(--color-fill-3)] text-[var(--color-muted)]",
+        destructive: "bg-[var(--tint-error)] text-[var(--text-error)]",
+        /** done */
+        success: "bg-[var(--tint-success)] text-[var(--text-success)]",
+        /** needs attention */
+        warning: "bg-[var(--tint-warning)] text-[var(--text-warning)]",
+        outline: "bg-[var(--color-fill-1)] text-[var(--color-muted)]",
+      },
     },
-  },
-  defaultVariants: {
-    variant: "default",
-  },
-});
+    defaultVariants: {
+      variant: "default",
+    },
+  }
+);
 
 export interface BadgeProps
   extends React.HTMLAttributes<HTMLDivElement>, VariantProps<typeof badgeVariants> {}

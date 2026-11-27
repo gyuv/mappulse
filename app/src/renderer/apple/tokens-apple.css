@@ -1,0 +1,181 @@
+/* Apple system (HIG) · direction 6, chosen 2026-11-27 · supersedes Wayfind · drop-in: same token names as tokens.css
+ * faces: -apple-system (SF Pro Text/Display) + SF Mono for figures and coordinates only · colourways: light + dark
+ * semantics (declared, closes Reflex 23): blue = live/in-progress · green = done · orange = paused/degraded · red = blocked/error · grey = idle/queued */
+
+:root {
+  color-scheme: light;
+
+  /* spacing — Apple's 4pt grid */
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-2xl: 48px;
+  --space-3xl: 64px;
+  --space-4xl: 96px;
+
+  /* type scale — 12/13/16/18/22/26/32, one step tighter than Wayfind's 1.2x */
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.625rem;
+  --text-3xl: 2rem;
+  --text-display-s: 1.375rem;
+  --text-display: 1.75rem;
+  --text-section: 1.25rem;
+  --text-title: 1rem;
+  --text-lead: 1.0625rem;
+
+  /* motion — Apple's standard curve, durations unchanged */
+  --ease-out: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --dur-long: 420ms;
+
+  /* surfaces: grey canvas, white fill, no borders */
+  --color-paper: #f2f2f7;
+  --color-paper-2: #ececf0;
+  --color-paper-3: #ffffff;
+
+  /* label ramp */
+  --color-ink: #1d1d1f;
+  --color-ink-2: #3c3c43;
+  --color-muted: #6e6e73;
+  --color-label-tertiary: #aeaeb2;
+  --color-label-quaternary: #c7c7cc;
+
+  /* separators + fills */
+  --color-rule: rgba(60, 60, 67, 0.12);
+  --color-ink-rule: rgba(60, 60, 67, 0.29);
+  --color-fill-1: rgba(120, 120, 128, 0.05);
+  --color-fill-2: rgba(120, 120, 128, 0.08);
+  --color-fill-3: rgba(120, 120, 128, 0.11);
+  --color-fill-hover: rgba(120, 120, 128, 0.16);
+
+  /* system semantics — brand and signal are now different hues with different jobs */
+  --color-accent: #007aff;
+  --color-accent-ink: #ffffff;
+  --color-accent-2: #ff9500;
+  --color-focus: #007aff;
+  --color-error: #ff3b30;
+  --color-success: #34c759;
+
+  /* Tints + readable text pairs. macOS tags are a colour wash with darkened
+     text, never a solid plate: raw #34c759 or #ff9500 as text on white fails
+     contrast, so every semantic hue ships with a text twin. */
+  --tint-accent: rgba(0, 122, 255, 0.12);
+  --tint-success: rgba(52, 199, 89, 0.14);
+  --tint-warning: rgba(255, 149, 0, 0.16);
+  --tint-error: rgba(255, 59, 48, 0.12);
+  --text-accent: #007aff;
+  --text-success: #248a3d;
+  --text-warning: #9c5f00;
+  --text-error: #d70015;
+
+  /* faces */
+  --font-display:
+    -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+  --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --font-outlier: ui-monospace, "SF Mono", "Menlo", monospace;
+
+  /* geometry */
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --radius-sheet: 14px;
+  --radius-pill: 999px;
+  --rule-hair: 0.5px;
+  --rule-bar: 1px;
+
+  /* elevation replaces the 2px outline */
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.06);
+  --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --shadow-pop: 0 4px 12px rgba(0, 0, 0, 0.1), 0 16px 40px rgba(0, 0, 0, 0.16);
+
+  --tracking-display: -0.022em;
+  --display-weight: 600;
+
+  /* layout — the uncapped-1920 finding stays fixed here */
+  --container: 1440px;
+  --gutter: 40px;
+  --gap-columns: 20px;
+  --section-gap-s: 80px;
+  --section-gap: 96px;
+  --section-gap-l: 120px;
+
+  --z-base: 1;
+  --z-raised: 10;
+  --z-dropdown: 100;
+  --z-sticky: 200;
+  --z-sticky-nav: 300;
+  --z-modal: 400;
+  --z-toast: 500;
+  --z-tooltip: 600;
+}
+
+.dark {
+  color-scheme: dark;
+
+  --color-paper: #000000;
+  --color-paper-2: #1c1c1e;
+  --color-paper-3: #2c2c2e;
+
+  --color-ink: #ffffff;
+  --color-ink-2: #ebebf5;
+  --color-muted: #98989f;
+  --color-label-tertiary: #636366;
+  --color-label-quaternary: #48484a;
+
+  --color-rule: rgba(84, 84, 88, 0.36);
+  --color-ink-rule: rgba(84, 84, 88, 0.6);
+  --color-fill-1: rgba(120, 120, 128, 0.16);
+  --color-fill-2: rgba(120, 120, 128, 0.24);
+  --color-fill-3: rgba(120, 120, 128, 0.28);
+  --color-fill-hover: rgba(120, 120, 128, 0.32);
+
+  --color-accent: #0a84ff;
+  --color-accent-ink: #ffffff;
+  --color-accent-2: #ff9f0a;
+  --color-focus: #0a84ff;
+  --color-error: #ff453a;
+  --color-success: #30d158;
+
+  --tint-accent: rgba(10, 132, 255, 0.22);
+  --tint-success: rgba(48, 209, 88, 0.22);
+  --tint-warning: rgba(255, 159, 10, 0.22);
+  --tint-error: rgba(255, 69, 58, 0.22);
+  --text-accent: #409cff;
+  --text-success: #5ada7c;
+  --text-warning: #ffb340;
+  --text-error: #ff6961;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.4);
+  --shadow-pop: 0 4px 12px rgba(0, 0, 0, 0.5), 0 16px 40px rgba(0, 0, 0, 0.6);
+}
+
+/* The live scan board survives the restyle as an elevated dark panel — Apple
+   uses dark panels for terminal/log surfaces, so it reads native in both
+   colourways instead of only in night mode. */
+:root,
+.dark {
+  --board: #1c1c1e;
+  --board-2: #2c2c2e;
+  --board-ink: #f5f5f7;
+  --board-muted: #98989f;
+  --board-rule: rgba(84, 84, 88, 0.5);
+  --board-live: #0a84ff;
+  --board-paused: #ff9f0a;
+  --board-error: #ff453a;
+  --board-done: #30d158;
+  /* Washes for notices on the dark board — a plate of solid orange on ink is
+     the Wayfind idiom; macOS reads these as a tint with a coloured label. */
+  --board-tint-live: rgba(10, 132, 255, 0.18);
+  --board-tint-warn: rgba(255, 159, 10, 0.16);
+  --board-tint-error: rgba(255, 69, 58, 0.16);
+}

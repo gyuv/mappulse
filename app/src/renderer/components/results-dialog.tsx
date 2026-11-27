@@ -179,7 +179,7 @@ export function ResultsDialog({ jobId, jobName, onClose }: ResultsDialogProps) {
             </div>
           )}
           {data && rows.length > 0 && (
-            <Table>
+            <Table className="min-w-[900px]">
               <TableHeader>
                 <TableRow>
                   {columnIdx.map((i) => (

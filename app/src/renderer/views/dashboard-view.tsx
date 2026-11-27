@@ -6,14 +6,21 @@ import { openJob } from "@/lib/live-scan";
 import { RESUMABLE, StatusBadge } from "@/views/jobs-view";
 import { api } from "@/lib/wails";
 import type { View } from "@/lib/navigation";
-import { relativeTime } from "@/lib/utils";
+import { relativeTime, cn } from "@/lib/utils";
 
-/** One figure on the board: the number, then what it counts. */
-function Figure({ label, value }: { label: string; value: number }) {
+/** One figure on the board. `hero` gets the scale; the rest stay a row. */
+function Figure({ label, value, hero = false }: { label: string; value: number; hero?: boolean }) {
   return (
-    <div className="border-l-2 border-board-rule px-5 py-4 first:border-l-0">
-      <dd className="text-4xl font-extrabold leading-none tracking-tight text-amber">{value}</dd>
-      <dt className="mt-2 text-xs font-medium text-board-muted">{label}</dt>
+    <div className="min-w-0">
+      <dd
+        className={cn(
+          "num font-semibold leading-none tracking-[-0.02em] text-foreground",
+          hero ? "text-[2rem]" : "text-xl"
+        )}
+      >
+        {value}
+      </dd>
+      <dt className={cn("text-xs text-[var(--color-muted)]", hero ? "mt-1.5" : "mt-1")}>{label}</dt>
     </div>
   );
 }
@@ -47,8 +54,8 @@ export function DashboardView({ onNavigate }: { onNavigate: (view: View) => void
         </div>
 
         {playwrightMissing && (
-          <div className="mb-6 flex items-center gap-3 border-2 border-foreground bg-amber px-4 py-3 text-foreground">
-            <AlertTriangle className="h-4 w-4 shrink-0" />
+          <div className="mb-6 flex items-center gap-3 rounded-[var(--radius-card)] bg-[var(--tint-warning)] px-4 py-3 text-[var(--text-warning)]">
+            <AlertTriangle className="h-[15px] w-[15px] shrink-0" />
             <p className="flex-1 text-sm">
               No browser found. Install Google Chrome (recommended), or the built-in browser from
               Settings.
@@ -59,12 +66,16 @@ export function DashboardView({ onNavigate }: { onNavigate: (view: View) => void
           </div>
         )}
 
-        {/* The board: four figures */}
-        <dl className="mb-8 grid grid-cols-4 border-2 border-foreground bg-board">
-          <Figure label="Jobs" value={total} />
-          <Figure label="Completed" value={completed} />
-          <Figure label="Running" value={running} />
-          <Figure label="Resumable" value={resumable} />
+        {/* One card, one figure at scale, the rest a row */}
+        <dl className="mb-6 rounded-[var(--radius-card)] bg-card p-5 shadow-[var(--shadow-card)]">
+          <div className="flex flex-wrap items-start gap-x-8 gap-y-4">
+            <Figure label="Jobs" value={total} hero />
+            <div className="flex flex-1 flex-wrap gap-x-8 gap-y-4 border-l border-[var(--color-rule)] pl-8">
+              <Figure label="Completed" value={completed} />
+              <Figure label="Running" value={running} />
+              <Figure label="Resumable" value={resumable} />
+            </div>
+          </div>
         </dl>
 
         <div className="mb-2 flex items-center justify-between">
@@ -80,9 +91,9 @@ export function DashboardView({ onNavigate }: { onNavigate: (view: View) => void
             Loading jobs
           </div>
         ) : recent.length === 0 ? (
-          <div className="flex flex-col items-start gap-3 border-2 border-dashed border-foreground px-5 py-8">
-            <p className="text-sm font-extrabold">No scrapes yet</p>
-            <p className="text-sm text-muted-foreground">
+          <div className="flex flex-col items-start gap-3 rounded-[var(--radius-card)] border border-dashed border-[var(--color-ink-rule)] px-5 py-8">
+            <p className="text-sm font-semibold">No scrapes yet</p>
+            <p className="text-sm text-[var(--color-muted)]">
               Pick a location on the map and start extracting data.
             </p>
             <Button variant="outline" size="sm" onClick={() => onNavigate("map")}>
@@ -91,27 +102,27 @@ export function DashboardView({ onNavigate }: { onNavigate: (view: View) => void
             </Button>
           </div>
         ) : (
-          <ul className="border-t-2 border-foreground">
+          <ul className="overflow-hidden rounded-[var(--radius-card)] bg-card shadow-[var(--shadow-card)]">
             {recent.map((job) => (
-              <li key={job.id} className="border-b border-border">
+              <li key={job.id} className="border-b border-[var(--color-rule)] last:border-b-0">
                 <button
                   type="button"
-                  className="group flex w-full cursor-pointer items-center gap-4 px-1 py-3 text-left transition-colors duration-[var(--dur-micro)] hover:bg-muted"
+                  className="group flex w-full cursor-pointer items-center gap-4 px-4 py-3 text-left transition-colors duration-[var(--dur-micro)] hover:bg-[var(--color-fill-1)]"
                   title="Show on map"
                   onClick={() => {
                     void openJob(job).then(() => onNavigate("map"));
                   }}
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-extrabold">
+                    <span className="block truncate text-sm font-medium">
                       {job.name || "Untitled"}
                     </span>
-                    <span className="block text-xs text-muted-foreground">
+                    <span className="block text-xs text-[var(--color-muted)]">
                       {relativeTime(job.date)}
                     </span>
                   </span>
                   <StatusBadge status={job.status} />
-                  <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform duration-[var(--dur-micro)] group-hover:translate-x-0.5" />
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[var(--color-label-tertiary)] transition-transform duration-[var(--dur-micro)] group-hover:translate-x-0.5" />
                 </button>
               </li>
             ))}

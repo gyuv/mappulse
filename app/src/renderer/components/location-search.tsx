@@ -1,6 +1,5 @@
 import { Loader2, MapPin, Search } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
@@ -166,7 +165,10 @@ export function LocationSearch({ onSelect }: LocationSearchProps) {
 
   return (
     <div ref={containerRef} className="relative">
-      <div className="flex gap-1 border-2 border-foreground bg-card p-1 shadow-[var(--shadow-card)]">
+      {/* macOS search: one capsule, the glyph inside on the left. Enter runs the
+          search (handleKeyDown), so there is no separate button to press. */}
+      <div className="relative flex items-center rounded-full border border-[var(--color-rule)] bg-[var(--color-paper-3)] shadow-[var(--shadow-control)] transition-shadow duration-[var(--dur-micro)] focus-within:border-[var(--color-accent)] focus-within:shadow-[0_0_0_3px_var(--tint-accent)]">
+        <Search className="pointer-events-none ml-3 h-[15px] w-[15px] shrink-0 text-[var(--color-muted)]" />
         <Input
           placeholder="Search city, country, or place…"
           value={query}
@@ -177,25 +179,18 @@ export function LocationSearch({ onSelect }: LocationSearchProps) {
           aria-expanded={open}
           aria-autocomplete="list"
           aria-label="Search location"
-          className="h-8 border-0 bg-transparent focus-visible:outline-offset-0"
+          className="h-9 border-0 bg-transparent pl-2 text-sm focus-visible:outline-none"
         />
-        <Button
-          size="sm"
-          type="button"
-          onClick={() => void searchNow()}
-          disabled={loading || !query.trim()}
-          className="h-8 px-3"
-          aria-label="Search"
-        >
-          {loading ? <Loader2 className="motion-safe:animate-spin" /> : <Search />}
-        </Button>
+        {loading && (
+          <Loader2 className="mr-3 h-[15px] w-[15px] shrink-0 motion-safe:animate-spin text-[var(--color-muted)]" />
+        )}
       </div>
 
       {open && results.length > 0 && (
         <ul
           role="listbox"
           aria-label="Location suggestions"
-          className="absolute top-full z-[600] mt-1 max-h-72 w-full overflow-y-auto border-2 border-foreground bg-popover shadow-[var(--shadow-card)]"
+          className="absolute top-full z-[600] mt-1.5 max-h-72 w-full overflow-y-auto rounded-[var(--radius-sheet)] border-0 bg-popover py-1 shadow-[var(--shadow-pop)]"
         >
           {results.map((r, i) => {
             const [primary, ...rest] = r.display_name.split(",");

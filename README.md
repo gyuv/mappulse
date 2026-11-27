@@ -54,7 +54,7 @@ Every image here is a capture of the running app on real data — no mockups.
 | ![Mid-scan: queued tiles, done tiles and the tile currently being searched](assets/scan-tiles-midway.png) | **Coverage you can see.** Queued tiles are hollow, finished tiles are filled, the tile being searched is live, and a saturated tile splits into four finer ones — the split is visible in the grid. |
 | ![Configure a scrape: keywords, strategy, radius, and the live cost estimate](assets/screenshot-scrape.png) | **Configure.** Keywords, strategy, centre, radius — and the plate at the bottom tells you *before you start* how many tile searches the job will run and the lead range it implies. |
 
-> Captures are of the real app running a real job. The colour theme in these images is a variant still being evaluated, so your window may look slightly different — the layout, panels, numbers and behaviour are identical.
+> Captures are of the real app running a real job, taken in the Wayfind colourway. The app now ships an Apple HIG colourway — hairline borders instead of 2 px plates, rounded controls, system type, state tags as colour washes — so your window reads calmer than these images. The layout, panels, numbers and behaviour are identical.
 
 ---
 
@@ -281,6 +281,9 @@ Scans a few tiles with no retries and prints each search's outcome, HTTP status,
 │   ├── electron-builder.yml    Packaging, targets, artifact names, publish config
 │   └── scripts/                Build helpers (browser bundling)
 ├── website/                    Download landing page (Vercel + GitHub Pages)
+├── rust/mapreach/              The same engine as a browserless Rust crate + CLI
+│                               (Phase 3 of the rewrite plan: Google over plain
+│                               HTTP with a Chrome TLS fingerprint, no Electron)
 ├── assets/                     README images and the scan recording
 ├── docs/                       Reviews, measurements and the Rust/Tauri plan
 └── .github/workflows/          CI (checks on every PR), releases, website deploy

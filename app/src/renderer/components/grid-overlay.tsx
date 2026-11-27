@@ -48,10 +48,10 @@ export function GridOverlay({ lat, lon, radius, zoom, visible }: GridOverlayProp
               [cell.lat + halfLat, cell.lon + halfLon],
             ]}
             pathOptions={{
-              color: palette.ink,
+              color: palette.muted,
               weight: 1,
-              opacity: 0.45,
-              fillColor: palette.cobalt,
+              opacity: 0.5,
+              fillColor: palette.accent,
               fillOpacity: 0.04,
             }}
           />

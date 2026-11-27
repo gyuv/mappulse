@@ -1,0 +1,291 @@
+/* Apple system · base layer · imported AFTER base.css, before nothing else
+ * Two tiers live here: §1 reinterprets the Wayfind utilities already in the markup
+ * (so the theme can be switched on without touching a .tsx file), §2 adds the
+ * Apple controls that do need markup (§ 2 of MIGRATION.md lists the sites).
+ * Unlayered on purpose: unlayered rules outrank Tailwind's layered utilities. */
+
+/* ─── §1 · reinterpretation of existing markup ─────────────────────────────── */
+
+/* index.css pins these to Wayfind ink. :root:root outranks its :root block
+   whatever the import order. */
+:root:root {
+  --radius: 12px;
+  --input: rgba(60, 60, 67, 0.2);
+  --border: var(--color-rule);
+  --sidebar-accent: var(--color-fill-3);
+  --sidebar-accent-foreground: var(--color-ink);
+  --sidebar-border: var(--color-rule);
+  --destructive-foreground: #ffffff;
+  --success-foreground: #ffffff;
+  --warning-foreground: #ffffff;
+}
+
+/* 2px ink plates → 1px hairlines */
+.border-2,
+.border-t-2,
+.border-b-2,
+.border-l-2,
+.border-r-2 {
+  border-width: var(--rule-bar);
+}
+
+/* "border-foreground" was the poster outline. On the dark board the equivalent
+   tell is border-board-ink, which as a rule line would glare. */
+.border-foreground,
+.border-t-2.border-foreground,
+.border-b-2.border-foreground,
+.border-l-2.border-foreground,
+.border-r-2.border-foreground {
+  border-color: var(--color-rule);
+}
+
+.border-board-ink,
+.hover\:border-board-ink:hover {
+  border-color: var(--board-rule);
+}
+
+/* Radius: filled surfaces become grouped cards, controls become 8px. */
+.bg-card {
+  border-radius: var(--radius-card);
+}
+
+.border-input.bg-card {
+  border-radius: var(--radius-control);
+}
+
+.bg-popover {
+  border-radius: var(--radius-sheet);
+}
+
+.bg-board {
+  border-radius: var(--radius-card);
+}
+
+/* One weight thinner across the board: extrabold reads as a poster in SF. */
+.font-extrabold {
+  font-weight: 600;
+}
+
+.font-bold {
+  font-weight: 600;
+}
+
+/* Shadows: the card's definition comes from elevation, not an outline. */
+.bg-card:not(.border-transparent) {
+  box-shadow: var(--shadow-card);
+}
+
+/* Translucent chrome over the traffic-light strip (needs Electron vibrancy to
+   actually pick up the desktop; see MIGRATION.md § 4). */
+.bg-sidebar {
+  background: color-mix(in oklab, var(--color-paper-2) 72%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+}
+
+/* macOS overlay scrollbars: invisible track, thin inset thumb. */
+::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--color-muted) 45%, transparent);
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklab, var(--color-muted) 70%, transparent);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+/* Focus: a tinted ring, not an outline, and it appears instantly. No
+   border-radius here — this rule is unlayered, so it would outrank every
+   rounded-* utility it touched. */
+:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 32%, transparent);
+}
+
+/* ─── §2 · Apple controls (adoption needs markup) ──────────────────────────── */
+
+/* Sliding segmented control: the filter strips are the clearest win. */
+.segmented {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  background: var(--color-fill-3);
+  border-radius: 9px;
+}
+
+.segmented > button {
+  position: relative;
+  z-index: 1;
+  border: 0;
+  background: transparent;
+  padding: 5px 12px;
+  border-radius: 7px;
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition: color var(--dur-micro) var(--ease-out);
+}
+
+.segmented > button[aria-selected="true"] {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.segmented > button[aria-selected="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--color-paper-3);
+  border-radius: 7px;
+  box-shadow: var(--shadow-control);
+}
+
+/* Grouped list: the inset separator, not a full-bleed rule. */
+.grouped-list {
+  background: var(--color-paper-3);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.grouped-list > * + * {
+  border-top: var(--rule-bar) solid var(--color-rule);
+  margin-left: var(--space-md);
+}
+
+.grouped-list > * {
+  padding: 12px var(--space-md);
+}
+
+/* Navigable rows carry a disclosure chevron; a button masquerading as a link
+   ("View all") becomes a real link. */
+.row-disclosure {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--color-muted);
+}
+
+.row-disclosure::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-inline-start: auto;
+  border-top: 1.5px solid currentColor;
+  border-right: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  opacity: 0.55;
+}
+
+/* iOS switch: pill track, white knob, 0.5px hairline on the off state. */
+.switch-apple {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--color-fill-3);
+  box-shadow: inset 0 0 0 var(--rule-bar) var(--color-rule);
+  transition: background var(--dur-short) var(--ease-out);
+  cursor: pointer;
+  border: 0;
+}
+
+.switch-apple[data-state="checked"] {
+  background: var(--color-success);
+  box-shadow: none;
+}
+
+.switch-apple > span {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transform: translateX(0);
+  transition: transform var(--dur-short) var(--ease-out);
+}
+
+.switch-apple[data-state="checked"] > span {
+  transform: translateX(16px);
+}
+
+/* Figures and coordinates keep mono + tabular numerals; nothing else does. */
+.figure,
+.num {
+  font-family: var(--font-outlier);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Icon optics. lucide-react renders stroke-width="2", and 2 at 16px is the
+   single loudest tell that this is a web app and not macOS: SF Symbols aligned
+   to a 13px label sit around 1.5. The CSS property outranks the presentation
+   attribute, so this retunes every glyph without touching a .tsx file.
+   Scoped to .lucide so Leaflet's vector paths keep their own widths. */
+svg.lucide {
+  stroke-width: 1.5;
+}
+
+/* ─── §3 · Leaflet ─────────────────────────────────────────────────────────── */
+
+.leaflet-container {
+  background: var(--color-paper-2);
+}
+
+/* Desaturated, never inverted: invert is a night-mode hack, and Apple dark
+   wants a real dark tile source (see MIGRATION.md § 5). */
+.leaflet-tile-pane {
+  filter: saturate(0.85) contrast(1.02) brightness(1.02);
+}
+
+.dark .leaflet-tile-pane {
+  filter: saturate(0.7) brightness(0.86) contrast(1.05);
+}
+
+.leaflet-control-zoom.leaflet-bar {
+  border: 0;
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+}
+
+.leaflet-control-zoom a {
+  background: var(--color-paper-3);
+  color: var(--color-ink);
+  border-radius: 0 !important;
+  border-bottom: var(--rule-bar) solid var(--color-rule);
+}
+
+.leaflet-control-zoom a:hover {
+  background: var(--color-fill-1);
+  color: var(--color-ink);
+}
+
+.leaflet-tooltip {
+  background: var(--color-paper-3);
+  color: var(--color-ink);
+  border: 0;
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-pop);
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+}
+
+.leaflet-tooltip-top::before {
+  border-top-color: var(--color-paper-3);
+}

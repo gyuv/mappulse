@@ -212,10 +212,10 @@ export function MapView(_props: MapViewProps) {
             center={[lat, lon]}
             radius={form.radius}
             pathOptions={{
-              color: palette.ink,
-              fillColor: palette.cobalt,
+              color: palette.accent,
+              fillColor: palette.accent,
               fillOpacity: 0.05,
-              weight: 2,
+              weight: 1.5,
               dashArray: "6 4",
             }}
           />
@@ -231,8 +231,8 @@ export function MapView(_props: MapViewProps) {
         </MapContainer>
 
         {/* Place search and the tile preview toggle, on the map */}
-        <div className="pointer-events-none absolute inset-x-4 top-4 z-[500] flex items-start justify-between gap-3">
-          <div className="pointer-events-auto w-80">
+        <div className="pointer-events-none absolute inset-x-4 top-4 z-[500] flex items-start justify-between gap-3 max-[960px]:flex-col">
+          <div className="pointer-events-auto w-[clamp(13rem,22vw,20rem)]">
             <LocationSearch onSelect={handleLocationSelect} />
           </div>
           {!liveActive && (
@@ -241,14 +241,17 @@ export function MapView(_props: MapViewProps) {
               onClick={() => setShowGrid((v) => !v)}
               aria-pressed={showGrid}
               className={cn(
-                "pointer-events-auto flex h-9 cursor-pointer items-center gap-2 border-2 border-foreground px-3 text-xs font-medium shadow-[var(--shadow-card)] transition-colors duration-[var(--dur-micro)]",
+                "pointer-events-auto flex h-8 cursor-pointer items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--color-rule)] bg-[var(--color-paper-3)] px-2.5 text-xs font-medium shadow-[var(--shadow-control)] transition-colors duration-[var(--dur-micro)]",
                 showGrid
-                  ? "bg-foreground text-background"
-                  : "bg-card text-foreground hover:bg-muted"
+                  ? "text-[var(--text-accent)]"
+                  : "text-foreground hover:bg-[var(--color-fill-1)]"
               )}
             >
-              <Grid className="h-3.5 w-3.5" />
-              {showGrid ? `${gridCellCount.toLocaleString()} tiles shown` : "Show tiles"}
+              <Grid className="h-[15px] w-[15px]" />
+              <span className="max-sm:hidden">
+                {showGrid ? `${gridCellCount.toLocaleString()} tiles shown` : "Show tiles"}
+              </span>
+              <span className="hidden max-sm:inline">{gridCellCount.toLocaleString()}</span>
             </button>
           )}
         </div>

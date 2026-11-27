@@ -8,7 +8,7 @@ const Switch = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <SwitchPrimitives.Root
     className={cn(
-      "peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center border-2 border-foreground transition-colors duration-[var(--dur-micro)] disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=unchecked]:bg-card",
+      "peer inline-flex h-[26px] w-[44px] shrink-0 cursor-pointer items-center rounded-full border-0 shadow-[inset_0_0_0_var(--rule-bar)_var(--color-rule)] transition-colors duration-[var(--dur-short)] data-[state=checked]:shadow-none data-[state=checked]:bg-[var(--color-success)] data-[state=unchecked]:bg-[var(--color-fill-3)] disabled:cursor-not-allowed disabled:opacity-50",
       className
     )}
     {...props}
@@ -16,7 +16,7 @@ const Switch = React.forwardRef<
   >
     <SwitchPrimitives.Thumb
       className={cn(
-        "pointer-events-none mx-0.5 block h-2.5 w-2.5 bg-foreground transition-transform duration-[var(--dur-micro)] data-[state=checked]:translate-x-[18px] data-[state=checked]:bg-primary-foreground data-[state=unchecked]:translate-x-0"
+        "pointer-events-none mx-1 block h-[22px] w-[22px] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.25)] transition-transform duration-[var(--dur-short)] ease-[var(--ease-out)] data-[state=checked]:translate-x-[18px] data-[state=unchecked]:translate-x-0"
       )}
     />
   </SwitchPrimitives.Root>

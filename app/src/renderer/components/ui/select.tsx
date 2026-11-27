@@ -14,7 +14,7 @@ const SelectTrigger = React.forwardRef<
   <SelectPrimitive.Trigger
     ref={ref}
     className={cn(
-      "flex h-9 w-full cursor-pointer items-center justify-between whitespace-nowrap border-2 border-input bg-card px-3 py-2 text-sm transition-colors duration-[var(--dur-micro)] data-[placeholder]:text-muted-foreground hover:border-cobalt focus-visible:border-cobalt focus-visible:outline-offset-0 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
+      "flex h-9 w-full cursor-pointer items-center justify-between whitespace-nowrap rounded-[var(--radius-control)] border border-input bg-[var(--color-paper-3)] px-3 py-2 text-sm shadow-[var(--shadow-control)] transition-colors duration-[var(--dur-micro)] data-[placeholder]:text-[var(--color-muted)] hover:border-[var(--color-ink-rule)] focus-visible:border-[var(--color-accent)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
       className
     )}
     {...props}
@@ -63,7 +63,7 @@ const SelectContent = React.forwardRef<
     <SelectPrimitive.Content
       ref={ref}
       className={cn(
-        "relative z-[1200] max-h-96 min-w-[8rem] overflow-hidden border-2 border-foreground bg-popover text-popover-foreground  data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
+        "relative z-[1200] max-h-96 min-w-[8rem] overflow-hidden rounded-[var(--radius-sheet)] border-0 bg-popover py-1 text-popover-foreground shadow-[var(--shadow-pop)] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
         position === "popper" &&
           "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
         className

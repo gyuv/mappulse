@@ -1,8 +1,8 @@
 /**
  * Live scan UI: the tile and lead layers drawn on the map, and the board
- * docked beside it. The board reads like a departure board: figures in
- * amber on ink, one cobalt mark for what is live, and a timetable of what
- * just happened.
+ * docked beside it. The board reads like a departure board: figures in the
+ * board's ink, one accent mark for what is live, one warm mark for what is
+ * stuck, and a timetable of what just happened.
  */
 import L from "leaflet";
 import { Download, Loader2, Pause, Play, Square, Table2, X } from "lucide-react";
@@ -64,19 +64,19 @@ function tileStyle(t: LiveTile, selected: boolean, p: MapPalette): L.PathOptions
   };
   const style: L.PathOptions =
     kind === "scanning"
-      ? { ...base, color: p.cobalt, weight: 2, opacity: 1, fillColor: p.cobalt, fillOpacity: 0.45 }
+      ? { ...base, color: p.accent, weight: 2, opacity: 1, fillColor: p.accent, fillOpacity: 0.45 }
       : kind === "done"
         ? { ...base, opacity: 0.7, fillOpacity: Math.min(0.1 + (t.newResults ?? 0) / 60, 0.42) }
         : kind === "empty"
           ? { ...base, color: p.muted, opacity: 0.5, fillColor: p.muted, fillOpacity: 0.08 }
           : kind === "blocked"
-            ? { ...base, weight: 2, opacity: 1, fillColor: p.amber, fillOpacity: 0.75 }
+            ? { ...base, weight: 2, opacity: 1, fillColor: p.warn, fillOpacity: 0.75 }
             : kind === "trouble"
-              ? { ...base, color: p.amber, weight: 2, opacity: 1, dashArray: "3 3" }
+              ? { ...base, color: p.warn, weight: 2, opacity: 1, dashArray: "3 3" }
               : { ...base, color: p.rule, opacity: 0.8 };
   if (t.saturated) Object.assign(style, { weight: 2, opacity: 1, dashArray: "6 3" });
   if (selected)
-    Object.assign(style, { color: p.cobalt, weight: 3, opacity: 1, dashArray: undefined });
+    Object.assign(style, { color: p.accent, weight: 3, opacity: 1, dashArray: undefined });
   return style;
 }
 
@@ -132,7 +132,7 @@ export function LiveLeadsLayer() {
           pathOptions={{
             color: l.hasEmail ? palette.paper : palette.ink,
             weight: l.hasEmail ? 1.5 : 1,
-            fillColor: l.hasEmail ? palette.cobalt : palette.paper,
+            fillColor: l.hasEmail ? palette.accent : palette.paper,
             fillOpacity: 1,
           }}
         >
@@ -183,8 +183,8 @@ const SWATCH: Record<TileKind, string> = {
   scanning: "bg-board-live",
   empty: "bg-board-muted/40",
   queued: "border border-board-muted",
-  blocked: "bg-amber",
-  trouble: "border-2 border-dashed border-amber",
+  blocked: "bg-board-paused",
+  trouble: "border border-dashed border-board-paused",
   stopped: "bg-board-rule",
 };
 
@@ -247,15 +247,15 @@ export function LiveScanPanel({
 
   const selected = live.selectedTile ? live.tiles.get(live.selectedTile) : undefined;
   const boardButton =
-    "border-board-ink bg-transparent text-board-ink hover:bg-board-ink hover:text-board";
+    "border-board-rule bg-board-2 text-board-ink hover:bg-board-rule active:bg-board-2";
 
   return (
     <aside
-      className="flex h-full w-[24rem] shrink-0 flex-col border-l-2 border-foreground bg-board text-board-ink"
+      className="flex h-full w-[clamp(18rem,26vw,24rem)] shrink-0 flex-col border-l border-[var(--color-rule)] bg-board text-board-ink"
       aria-label="Live scan"
     >
       {/* Title, state and controls */}
-      <div className="border-b-2 border-board-rule p-4">
+      <div className="border-b border-board-rule p-4">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-lg" title={live.jobName || live.keyword}>
@@ -264,14 +264,14 @@ export function LiveScanPanel({
             <div className="mt-2 flex items-center gap-2 text-xs">
               <span
                 className={cn(
-                  "inline-flex h-6 items-center gap-1.5 border-2 px-2 font-medium",
+                  "inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 font-medium",
                   running && !stopping
-                    ? "border-board-live bg-board-live text-board"
+                    ? "bg-board-live text-[var(--color-accent-ink)]"
                     : attention
-                      ? "border-amber bg-amber text-board"
+                      ? "bg-[var(--board-tint-warn)] text-[var(--board-paused)]"
                       : live.status === "failed"
-                        ? "border-board-error text-board-error"
-                        : "border-board-ink text-board-ink"
+                        ? "bg-[var(--board-tint-error)] text-board-error"
+                        : "bg-board-2 text-board-muted"
                 )}
               >
                 {running && !stopping && <Loader2 className="h-3 w-3 motion-safe:animate-spin" />}
@@ -309,7 +309,7 @@ export function LiveScanPanel({
             {resumable && (
               <Button
                 size="sm"
-                className="hover:border-board-ink hover:bg-board-ink hover:text-board"
+                className="bg-[var(--color-accent)] text-[var(--color-accent-ink)]"
                 onClick={() => void act("resume")}
                 disabled={!!busy}
               >
@@ -334,7 +334,7 @@ export function LiveScanPanel({
 
         {/* Coverage of the base grid */}
         <div
-          className="mt-4 h-0.5 bg-board-rule"
+          className="mt-4 h-1 overflow-hidden rounded-full bg-board-rule"
           role="progressbar"
           aria-label="Tiles covered"
           aria-valuenow={pct}
@@ -369,7 +369,7 @@ export function LiveScanPanel({
                 : ""}
             </span>
           </div>
-          <div className="mt-1 h-0.5 bg-board-rule">
+          <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-board-rule">
             <div
               className="h-full origin-left bg-board-ink transition-transform duration-[var(--dur-short)]"
               style={{ transform: `scaleX(${leads ? Math.min(1, enriched / leads) : 0})` }}
@@ -378,7 +378,7 @@ export function LiveScanPanel({
         </div>
       </div>
 
-      {/* Notices: amber plates under ink text */}
+      {/* Notices: state washes on the board */}
       {live.resumeAt && resumeIn > 0 && (
         <Notice>
           {running ? "Cooling down after a block" : "Resumes on its own"} in {fmtDuration(resumeIn)}
@@ -398,7 +398,7 @@ export function LiveScanPanel({
       {/* Tile inspector, or the legend */}
       {selected ? (
         <section
-          className="m-4 mb-0 border-2 border-board-ink p-3 text-xs"
+          className="m-4 mb-0 rounded-[var(--radius-card)] bg-board-2 p-3 text-xs"
           aria-label="Tile details"
         >
           <div className="mb-2 flex items-center justify-between">
@@ -457,7 +457,7 @@ export function LiveScanPanel({
       )}
 
       {/* The timetable: what just happened, newest first */}
-      <div className="mt-4 flex min-h-0 flex-1 flex-col border-t-2 border-board-rule">
+      <div className="mt-4 flex min-h-0 flex-1 flex-col border-t border-board-rule">
         <h3 className="px-4 pb-1 pt-3 text-xs font-medium text-board-muted">Activity</h3>
         <ol className="min-h-0 flex-1 overflow-y-auto px-4 pb-3 text-xs" aria-live="polite">
           {live.log.map((l, i) => (
@@ -469,7 +469,7 @@ export function LiveScanPanel({
               <span
                 className={cn(
                   "line-clamp-2 break-words",
-                  l.level === "warn" && "text-amber",
+                  l.level === "warn" && "text-[var(--board-paused)]",
                   l.level === "error" && "text-board-error",
                   l.level === "info" && "text-board-muted"
                 )}
@@ -482,7 +482,7 @@ export function LiveScanPanel({
         </ol>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 border-t-2 border-board-rule p-4">
+      <div className="grid grid-cols-2 gap-2 border-t border-board-rule p-4">
         <Button
           variant="outline"
           size="sm"
@@ -510,7 +510,7 @@ function Figure({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
       <dt className="text-xs font-medium text-board-muted">{label}</dt>
-      <dd className="truncate text-3xl font-extrabold leading-none tracking-tight text-amber">
+      <dd className="num truncate text-[1.75rem] font-semibold leading-none tracking-[-0.02em] text-board-ink">
         {value}
       </dd>
     </div>
@@ -528,10 +528,10 @@ function Notice({
     <p
       role="status"
       className={cn(
-        "mx-4 mt-4 border-2 px-3 py-2 text-xs",
+        "mx-4 mt-4 rounded-[var(--radius-control)] px-3 py-2 text-xs",
         tone === "error"
-          ? "border-board-error text-board-error"
-          : "border-amber bg-amber text-board"
+          ? "bg-[var(--board-tint-error)] text-[var(--board-error)]"
+          : "bg-[var(--board-tint-warn)] text-[var(--board-paused)]"
       )}
     >
       {children}

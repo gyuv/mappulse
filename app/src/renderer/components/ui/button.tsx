@@ -4,26 +4,28 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap border-2 text-sm font-extrabold transition-colors duration-[var(--dur-micro)] active:translate-y-px disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 cursor-pointer",
+  // Apple controls: 8px radius, medium weight, a 15px glyph aligned to the
+  // label, and depth from a shadow rather than an outline.
+  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border-0 text-sm font-medium transition-[background-color,color,filter,opacity] duration-[var(--dur-micro)] disabled:pointer-events-none disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:size-[15px] [&_svg]:shrink-0 cursor-pointer",
   {
     variants: {
       variant: {
         default:
-          "border-primary bg-primary text-primary-foreground hover:border-foreground hover:bg-foreground hover:text-background",
+          "bg-primary text-primary-foreground shadow-[var(--shadow-control)] hover:brightness-[0.93] active:brightness-[0.86]",
         destructive:
-          "border-destructive bg-destructive text-destructive-foreground hover:border-foreground hover:bg-foreground hover:text-background",
+          "bg-destructive text-destructive-foreground shadow-[var(--shadow-control)] hover:brightness-[0.93] active:brightness-[0.86]",
         outline:
-          "border-foreground bg-transparent text-foreground hover:bg-foreground hover:text-background",
+          "border border-[var(--color-rule)] bg-[var(--color-paper-3)] text-foreground hover:bg-[var(--color-fill-1)] active:bg-[var(--color-fill-2)]",
         secondary:
-          "border-transparent bg-secondary text-secondary-foreground hover:border-foreground",
-        ghost: "border-transparent hover:bg-accent hover:text-accent-foreground",
-        link: "border-transparent text-foreground underline underline-offset-4 hover:text-cobalt",
+          "bg-[var(--color-fill-3)] text-foreground hover:bg-[var(--color-fill-hover)] active:bg-[var(--color-fill-3)]",
+        ghost: "text-muted-foreground hover:bg-[var(--color-fill-2)] hover:text-foreground",
+        link: "text-[var(--text-accent)] underline underline-offset-[3px] hover:brightness-[0.75]",
       },
       size: {
-        default: "h-10 px-4",
-        sm: "h-8 px-3 text-xs",
-        lg: "h-11 px-6",
-        icon: "h-9 w-9",
+        default: "h-9 px-3.5",
+        sm: "h-7 px-2.5 text-[13px]",
+        lg: "h-10 px-5",
+        icon: "h-8 w-8",
       },
     },
     defaultVariants: {

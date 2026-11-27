@@ -33,7 +33,7 @@ import { relativeTime, truncate } from "@/lib/utils";
 export const RESUMABLE = new Set(["paused", "interrupted", "failed", "cancelled"]);
 
 export function StatusBadge({ status }: { status: string }) {
-  // Live is cobalt, needs-attention is amber under ink, done is an ink plate.
+  // Colour carries the state: green done, blue live, orange stuck, red failed.
   const variant =
     status === "completed"
       ? "success"
@@ -158,8 +158,8 @@ export function JobsView({ onNavigate }: { onNavigate: (view: View) => void }) {
           </div>
         ) : !jobs || jobs.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center text-center">
-            <div className="mb-3 flex h-14 w-14 items-center justify-center border-2 border-foreground">
-              <Search className="h-6 w-6 text-muted-foreground" />
+            <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-[var(--radius-card)] bg-[var(--color-fill-2)]">
+              <Search className="h-6 w-6 text-[var(--color-muted)]" />
             </div>
             <p className="text-sm font-medium">No jobs yet</p>
             <p className="mt-1 text-xs text-muted-foreground">Configure a scrape and hit Start.</p>
@@ -169,8 +169,8 @@ export function JobsView({ onNavigate }: { onNavigate: (view: View) => void }) {
             </Button>
           </div>
         ) : (
-          <div className="border-2 border-foreground">
-            <Table>
+          <div className="overflow-x-auto rounded-[var(--radius-card)] bg-card shadow-[var(--shadow-card)]">
+            <Table className="min-w-[760px]">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="text-xs">Name</TableHead>
