@@ -12,6 +12,7 @@ import { ReviewStore } from "./store/reviews";
 import { ScanStore } from "./store/scan-store";
 import { CSV_HEADERS, entryToCsvRow } from "./scraper/entry";
 import { escapeCsvField } from "./scraper/csv-writer";
+import { hasSystemChrome } from "./scraper/browser";
 import { ScrapeStartSchema, JobIdSchema, parseDuration } from "./schemas";
 import { moduleLogger } from "./logger";
 import { checkForUpdateManual, quitAndInstall, setUpdateStatusCallback } from "./updater";
@@ -290,7 +291,16 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
   });
 
   ipcMain.handle("app:info", () => {
-    return { version: app.getVersion(), dataFolder: DATA_FOLDER };
+    return {
+      version: app.getVersion(),
+      dataFolder: DATA_FOLDER,
+      // Which browser scrapes: the user's Chrome is the least detectable.
+      browser: hasSystemChrome()
+        ? "system-chrome"
+        : engine?.isBrowserReady()
+          ? "bundled"
+          : "missing",
+    };
   });
 
   ipcMain.handle("app:checkUpdate", async () => {

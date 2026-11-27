@@ -4,13 +4,15 @@ import {
   ClipboardList,
   Loader2,
   MapPin,
+  PauseCircle,
   PlayCircle,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useJobs } from "@/hooks/use-jobs";
+import { openJob } from "@/lib/live-scan";
+import { RESUMABLE, StatusBadge } from "@/views/jobs-view";
 import { api } from "@/lib/wails";
 import type { View } from "@/lib/navigation";
 import { relativeTime } from "@/lib/utils";
@@ -55,6 +57,7 @@ export function DashboardView({ onNavigate }: { onNavigate: (view: View) => void
   const total = jobs?.length ?? 0;
   const completed = jobs?.filter((j) => j.status === "completed").length ?? 0;
   const running = jobs?.filter((j) => j.status === "running" || j.status === "pending").length ?? 0;
+  const resumable = jobs?.filter((j) => RESUMABLE.has(j.status)).length ?? 0;
   const recent = (jobs ?? []).slice(0, 5);
 
   return (
@@ -77,8 +80,8 @@ export function DashboardView({ onNavigate }: { onNavigate: (view: View) => void
           <div className="mb-5 flex items-center gap-3 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3">
             <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
             <p className="flex-1 text-xs text-foreground/80">
-              Playwright browsers not detected. Install them now to avoid a delay on your first
-              scrape.
+              No browser found. Install Google Chrome (recommended), or the built-in browser from
+              Settings.
             </p>
             <Button variant="outline" size="sm" onClick={() => onNavigate("settings")}>
               Install
@@ -87,7 +90,7 @@ export function DashboardView({ onNavigate }: { onNavigate: (view: View) => void
         )}
 
         {/* Stats */}
-        <div className="mb-6 grid grid-cols-3 gap-4">
+        <div className="mb-6 grid grid-cols-4 gap-4">
           <StatCard
             label="Total Jobs"
             value={total}
@@ -105,6 +108,12 @@ export function DashboardView({ onNavigate }: { onNavigate: (view: View) => void
             value={running}
             icon={<PlayCircle className="h-4.5 w-4.5" />}
             accent="bg-warning/15 text-warning"
+          />
+          <StatCard
+            label="Resumable"
+            value={resumable}
+            icon={<PauseCircle className="h-4.5 w-4.5" />}
+            accent="bg-sky-500/15 text-sky-600 dark:text-sky-400"
           />
         </div>
 
@@ -135,27 +144,20 @@ export function DashboardView({ onNavigate }: { onNavigate: (view: View) => void
           <Card>
             <CardContent className="divide-y p-0">
               {recent.map((job) => (
-                <div key={job.id} className="flex items-center justify-between px-4 py-3">
+                <button
+                  key={job.id}
+                  className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-muted/50"
+                  title="Show on map"
+                  onClick={() => {
+                    void openJob(job).then(() => onNavigate("map"));
+                  }}
+                >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">{job.name || "Untitled"}</p>
                     <p className="text-xs text-muted-foreground">{relativeTime(job.date)}</p>
                   </div>
-                  <Badge
-                    variant={
-                      job.status === "completed"
-                        ? "success"
-                        : job.status === "running" || job.status === "pending"
-                          ? "warning"
-                          : job.status === "failed" || job.status === "error"
-                            ? "destructive"
-                            : job.status === "cancelled"
-                              ? "outline"
-                              : "secondary"
-                    }
-                  >
-                    {job.status}
-                  </Badge>
-                </div>
+                  <StatusBadge status={job.status} />
+                </button>
               ))}
             </CardContent>
           </Card>

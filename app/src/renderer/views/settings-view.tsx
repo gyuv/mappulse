@@ -20,12 +20,17 @@ export function SettingsView() {
   const [updateVersion, setUpdateVersion] = useState("");
   const [updateError, setUpdateError] = useState("");
   const [downloadPercent, setDownloadPercent] = useState(0);
+  const [appInfo, setAppInfo] = useState<Record<string, string>>({});
 
   useEffect(() => {
     api
       .checkPlaywrightInstalled()
       .then(setPwInstalled)
       .catch(() => setPwInstalled(null));
+    api
+      .getAppInfo()
+      .then(setAppInfo)
+      .catch(() => setAppInfo({}));
     api
       .getSelectorHealth()
       .then(setSelectorHealth)
@@ -142,37 +147,78 @@ export function SettingsView() {
             </CardContent>
           </Card>
 
-          {/* Playwright */}
+          {/* Browser */}
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm">Playwright Browsers</CardTitle>
+              <CardTitle className="text-sm">Browser</CardTitle>
               <CardDescription className="text-xs">
-                Required for scraping. Install once — takes a couple of minutes.
+                Used for Google sessions and for websites that need JavaScript.
               </CardDescription>
             </CardHeader>
-            <CardContent className="flex items-center justify-between">
+            <CardContent className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-sm">
-                {pwInstalled === null ? (
-                  <span className="text-muted-foreground">Checking…</span>
-                ) : pwInstalled ? (
+                {appInfo.browser === "system-chrome" ? (
                   <>
                     <span className="flex h-6 w-6 items-center justify-center rounded-full bg-success/15">
                       <Check className="h-3.5 w-3.5 text-success" />
                     </span>
-                    <span>Installed</span>
+                    <span>Google Chrome detected — used automatically (recommended)</span>
                   </>
+                ) : pwInstalled === null ? (
+                  <span className="text-muted-foreground">Checking…</span>
+                ) : pwInstalled ? (
+                  <span className="text-warning">
+                    Using the built-in browser. Install Google Chrome for fewer blocks — Google can
+                    recognise the built-in one as automated.
+                  </span>
                 ) : (
-                  <span className="text-warning">Not installed</span>
+                  <span className="text-warning">
+                    No browser found — install Google Chrome, or the built-in one.
+                  </span>
                 )}
               </div>
-              <Button
-                size="sm"
-                onClick={() => void installPlaywright()}
-                disabled={pwInstalling || pwInstalled === true}
-              >
-                {pwInstalling ? <Loader2 className="animate-spin" /> : <Download />}
-                {pwInstalling ? "Installing…" : "Install Now"}
-              </Button>
+              {appInfo.browser !== "system-chrome" && !pwInstalled && (
+                <Button size="sm" onClick={() => void installPlaywright()} disabled={pwInstalling}>
+                  {pwInstalling ? <Loader2 className="animate-spin" /> : <Download />}
+                  {pwInstalling ? "Installing…" : "Install built-in"}
+                </Button>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Avoiding blocks */}
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm">Avoiding blocks</CardTitle>
+              <CardDescription className="text-xs">
+                Google limits how fast one internet connection can search. Progress is always saved.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ul className="list-disc space-y-1.5 pl-4 text-xs text-muted-foreground">
+                <li>Start small: one keyword and a 1–3 km radius, and watch the tile map.</li>
+                <li>
+                  Red (429) or purple (CAPTCHA) tiles mean Google is pushing back. The job pauses
+                  itself and resumes automatically after a cool-down (20–60 min) — retrying sooner
+                  makes the block last longer.
+                </li>
+                <li>
+                  Home or office internet works best; a VPN is worse; cloud servers get blocked
+                  fast.
+                </li>
+                <li>
+                  For big or daily jobs add rotating residential proxies (Advanced options), ideally
+                  in the country you are scraping. Website checks go direct (not through proxies),
+                  which saves proxy bandwidth.
+                </li>
+                <li>
+                  Keep Google Chrome installed — it is much harder to tell apart from a person.
+                </li>
+                <li>
+                  Pausing, quitting or a crash never loses work: Resume continues from the last
+                  tile.
+                </li>
+              </ul>
             </CardContent>
           </Card>
 
@@ -197,7 +243,7 @@ export function SettingsView() {
             <CardHeader className="pb-3">
               <CardTitle className="text-sm">Software Updates</CardTitle>
               <CardDescription className="text-xs">
-                v2.3.0 — check for new versions or install a downloaded update.
+                v{appInfo.version ?? "…"} — check for new versions or install a downloaded update.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -283,7 +329,9 @@ export function SettingsView() {
             </CardContent>
           </Card>
 
-          <p className="pb-2 text-center text-xs text-muted-foreground">MapReach Pro · v2.3.0</p>
+          <p className="pb-2 text-center text-xs text-muted-foreground">
+            MapReach · v{appInfo.version ?? ""}
+          </p>
         </div>
       </div>
     </div>
