@@ -12,18 +12,13 @@
 import { Resolver } from "dns/promises";
 import { extractFromHtml, looksLikeJsShell, type HtmlExtract } from "./site-extract";
 import { classifyPhoneType, MAX_PEOPLE, normalizeUrl, type WebsiteData } from "./website-scraper";
+import { nodeFetchClient } from "../plugins/http-clients";
+import type { HttpSession } from "../plugins/types";
 
 const FETCH_TIMEOUT_MS = 10_000;
 const MAX_BODY_BYTES = 3 * 1024 * 1024;
 const MAX_CONTACT_PAGES = 3;
 const MAX_PEOPLE_PAGES = 2;
-
-const HEADERS: Record<string, string> = {
-  "User-Agent":
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
-  Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-  "Accept-Language": "en-US,en;q=0.9",
-};
 
 export type EnrichMethod = "http" | "browser" | "none";
 
@@ -42,15 +37,25 @@ interface FetchedPage {
   botWall: boolean;
 }
 
-async function fetchHtml(url: string, signal?: AbortSignal): Promise<FetchedPage | null> {
+let defaultSession: HttpSession | null = null;
+function nodeSession(): HttpSession {
+  defaultSession ??= nodeFetchClient.createSession();
+  return defaultSession;
+}
+
+async function fetchHtml(
+  url: string,
+  signal: AbortSignal | undefined,
+  http: HttpSession
+): Promise<FetchedPage | null> {
   // An already-aborted signal never fires "abort" again: check it up front.
   if (signal?.aborted) return null;
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), FETCH_TIMEOUT_MS);
-  const onAbort = () => ctl.abort();
-  signal?.addEventListener("abort", onAbort, { once: true });
   try {
-    const res = await fetch(url, { headers: HEADERS, redirect: "follow", signal: ctl.signal });
+    const res = await http.request(url, {
+      timeoutMs: FETCH_TIMEOUT_MS,
+      maxBytes: MAX_BODY_BYTES,
+      signal,
+    });
     const server = (res.headers.get("server") ?? "").toLowerCase();
     const botWall =
       (res.status === 403 || res.status === 503 || res.status === 429) &&
@@ -59,32 +64,13 @@ async function fetchHtml(url: string, signal?: AbortSignal): Promise<FetchedPage
         server.includes("akamai") ||
         server.includes("ddos"));
     const type = res.headers.get("content-type") ?? "";
-    if (!/text\/html|application\/xhtml|text\/plain/i.test(type) && res.ok) {
+    const ok = res.status >= 200 && res.status < 300;
+    if (!/text\/html|application\/xhtml|text\/plain/i.test(type) && ok) {
       return { url: res.url, status: res.status, html: "", botWall: false };
     }
-    // Read with a size cap so a huge page can't stall the pipeline.
-    const reader = res.body?.getReader();
-    let received = 0;
-    const chunks: Uint8Array[] = [];
-    if (reader) {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        received += value.byteLength;
-        chunks.push(value);
-        if (received > MAX_BODY_BYTES) {
-          await reader.cancel().catch(() => {});
-          break;
-        }
-      }
-    }
-    const html = new TextDecoder("utf-8").decode(Buffer.concat(chunks));
-    return { url: res.url, status: res.status, html, botWall };
+    return { url: res.url, status: res.status, html: res.body, botWall };
   } catch {
     return null;
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener("abort", onAbort);
   }
 }
 
@@ -162,13 +148,20 @@ function merge(into: WebsiteData, x: HtmlExtract): void {
 
 export async function enrichWebsiteHttp(
   websiteUrl: string,
-  opts: { skipSubpages?: boolean; signal?: AbortSignal; validateEmails?: boolean } = {}
+  opts: {
+    skipSubpages?: boolean;
+    signal?: AbortSignal;
+    validateEmails?: boolean;
+    /** HTTP plugin session (node fetch by default, impit for Chrome TLS). */
+    http?: HttpSession;
+  } = {}
 ): Promise<HttpEnrichResult> {
   const data = emptyData();
+  const http = opts.http ?? nodeSession();
   const url = normalizeUrl(websiteUrl);
   if (!url) return { data, needsBrowser: false, reason: "bad-url", pagesFetched: 0 };
 
-  const home = await fetchHtml(url, opts.signal);
+  const home = await fetchHtml(url, opts.signal, http);
   // Down / DNS failure / timeout: a browser would fail the same way, so don't
   // waste a browser page (measured: dead sites cost 10 s HTTP + 5 s browser).
   if (!home) return { data, needsBrowser: false, reason: "network", pagesFetched: 0 };
@@ -193,7 +186,9 @@ export async function enrichWebsiteHttp(
   const people = opts.skipSubpages
     ? []
     : homeX.peopleLinks.filter((l) => !contact.includes(l)).slice(0, MAX_PEOPLE_PAGES);
-  const subpages = await Promise.all([...contact, ...people].map((u) => fetchHtml(u, opts.signal)));
+  const subpages = await Promise.all(
+    [...contact, ...people].map((u) => fetchHtml(u, opts.signal, http))
+  );
   for (const p of subpages) {
     if (!p || !p.html || p.status >= 400) continue;
     pages++;

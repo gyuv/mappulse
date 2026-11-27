@@ -1,6 +1,7 @@
 import { Check, Download, FolderOpen, Loader2, Moon, RefreshCw, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { PluginsSettings } from "@/components/plugins-settings";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useTheme } from "@/hooks/use-theme";
@@ -226,6 +227,10 @@ export function SettingsView() {
               </ul>
             </CardContent>
           </Card>
+
+          {/* Plugins: engines, exporters, MCP, detector check */}
+          <h2 className="pt-2 text-sm font-semibold tracking-tight">Plugins</h2>
+          <PluginsSettings />
 
           {/* Data */}
           <Card>

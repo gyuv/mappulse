@@ -165,15 +165,27 @@ async function readUserAgent(browser: Browser): Promise<string> {
   }
 }
 
+/**
+ * Any launched browser an identity can live in. Engines that spoof their own
+ * fingerprint (Camoufox, CloakBrowser) set managesFingerprint so we don't
+ * override their UA and viewport with values that contradict it.
+ */
+export interface IdentityBrowser {
+  browser: Browser;
+  userAgent: string;
+  managesFingerprint?: boolean;
+}
+
 /** Context options for one consistent identity. */
 export function identityContextOptions(
-  launched: LaunchedBrowser,
+  launched: IdentityBrowser,
   o: { locale: string; proxy?: ProxyConfig; storageStatePath?: string }
 ): BrowserContextOptions {
   return {
-    userAgent: launched.userAgent,
+    ...(launched.managesFingerprint || !launched.userAgent
+      ? {}
+      : { userAgent: launched.userAgent, viewport: { width: 1440, height: 900 } }),
     locale: o.locale,
-    viewport: { width: 1440, height: 900 },
     ...(o.proxy ? { proxy: o.proxy } : {}),
     ...(o.storageStatePath && fs.existsSync(o.storageStatePath)
       ? { storageState: o.storageStatePath }

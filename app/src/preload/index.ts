@@ -27,6 +27,16 @@ const api: ApiInterface = {
   getSelectorHealth: () => ipcRenderer.invoke("telemetry:stats"),
   getReviewStats: (placeRef) => ipcRenderer.invoke("reviews:stats", placeRef),
 
+  listPlugins: () => ipcRenderer.invoke("plugins:list"),
+  getPluginSettings: () => ipcRenderer.invoke("plugins:settings"),
+  savePluginSettings: (patch) => ipcRenderer.invoke("plugins:save", patch),
+  exportWith: (jobId, exporterId) => ipcRenderer.invoke("plugins:export", jobId, exporterId),
+  runDetectors: () => ipcRenderer.invoke("plugins:detectors"),
+  openPluginFolder: () => ipcRenderer.invoke("plugins:openFolder"),
+  getMcpStatus: () => ipcRenderer.invoke("mcp:status"),
+  getMcpToken: () => ipcRenderer.invoke("mcp:token"),
+  regenerateMcpToken: () => ipcRenderer.invoke("mcp:regenerateToken"),
+
   onEvent: (event, callback) => {
     const handler = (_e: Electron.IpcRendererEvent, ...args: unknown[]) => callback(...args);
     ipcRenderer.on(event, handler);

@@ -18,6 +18,7 @@ import {
 } from "@/components/scrape-config-panel";
 import { useExportJob, useJobs, useStartScrape } from "@/hooks/use-jobs";
 import { trackJob, useLiveScan } from "@/lib/live-scan";
+import { api } from "@/lib/wails";
 import { useMapPalette } from "@/lib/map-palette";
 import type { View } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
@@ -54,6 +55,26 @@ interface MapViewProps {
 export function MapView(_props: MapViewProps) {
   const [form, setForm] = useState<ScrapeFormState>(DEFAULT_FORM);
   const [showGrid, setShowGrid] = useState(true);
+
+  // Start new scans with the default request method from Settings → Plugins,
+  // unless the user already picked one in this form.
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .getPluginSettings()
+      .then((s) => {
+        if (cancelled) return;
+        setForm((f) =>
+          f.searchTransport === DEFAULT_FORM.searchTransport
+            ? { ...f, searchTransport: s.searchTransport }
+            : f
+        );
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const mapRef = useRef<L.Map | null>(null);
 
   const startScrape = useStartScrape();

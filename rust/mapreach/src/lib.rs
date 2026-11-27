@@ -2,7 +2,8 @@
 //!
 //! Tile planner ([`geo`]), place parser ([`place`]), Chrome-fingerprinted
 //! search client ([`search`]), SQLite checkpoint ([`store`]), website
-//! enrichment ([`enrich`]), grid scanner ([`scan`]) and job engine ([`engine`]).
+//! enrichment ([`enrich`]), grid scanner ([`scan`]), job engine ([`engine`])
+//! and plugin contracts + exporters ([`plugins`]).
 
 pub mod geo;
 pub mod place;
@@ -12,3 +13,4 @@ pub mod enrich;
 pub mod events;
 pub mod scan;
 pub mod engine;
+pub mod plugins;

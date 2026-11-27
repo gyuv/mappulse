@@ -15,7 +15,7 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import type { BrowserContext } from "patchright";
-import { identityContextOptions, parseProxy, type LaunchedBrowser } from "./browser";
+import { identityContextOptions, parseProxy, type IdentityBrowser } from "./browser";
 
 export function identityKey(proxyRaw: string | null): string {
   return proxyRaw ? proxyRaw.trim() : "direct";
@@ -35,7 +35,7 @@ export class IdentityPool {
   ) {}
 
   /** Get (or create and restore) the identity for this exit. */
-  async get(launched: LaunchedBrowser, proxyRaw: string | null): Promise<BrowserContext> {
+  async get(launched: IdentityBrowser, proxyRaw: string | null): Promise<BrowserContext> {
     const key = identityKey(proxyRaw);
     const existing = this.contexts.get(key);
     if (existing) return existing;

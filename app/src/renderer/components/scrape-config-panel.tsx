@@ -37,8 +37,11 @@ export interface ScrapeFormState {
   monitorReviews: boolean;
   /** Visit each place page (owner, review snippets, rating breakdown) — slow. */
   placePages: boolean;
-  /** "api" = Playwright request (legacy), "page" = fetch inside Chromium. */
-  searchTransport: "api" | "page";
+  /**
+   * "api" = Playwright request (legacy), "page" = fetch inside Chromium,
+   * "impit" = Chrome-TLS HTTP with no browser.
+   */
+  searchTransport: "api" | "page" | "impit";
   reviewsAfter: string;
   reviewsBefore: string;
 }
@@ -473,7 +476,9 @@ export function ScrapeConfigPanel({
             <FieldLabel>Search request method</FieldLabel>
             <Select
               value={form.searchTransport}
-              onValueChange={(v) => onChange({ searchTransport: v === "page" ? "page" : "api" })}
+              onValueChange={(v) =>
+                onChange({ searchTransport: v === "page" || v === "impit" ? v : "api" })
+              }
             >
               <SelectTrigger className="h-9 text-xs">
                 <SelectValue />
@@ -485,9 +490,15 @@ export function ScrapeConfigPanel({
                 <SelectItem value="page" className="text-xs">
                   Browser fetch (real Chrome fingerprint, experimental)
                 </SelectItem>
+                <SelectItem value="impit" className="text-xs">
+                  impit: Chrome TLS, no browser
+                </SelectItem>
               </SelectContent>
             </Select>
-            <Hint>Blocked or empty results? Try browser fetch and compare.</Hint>
+            <Hint>
+              Blocked or empty results? Try browser fetch or impit and compare. The default comes
+              from Settings → Plugins; impit falls back to standard if it isn&apos;t available.
+            </Hint>
           </div>
         </Section>
 

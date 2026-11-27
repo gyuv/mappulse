@@ -1,0 +1,60 @@
+name: Fingerprint check
+
+# Visits public bot-detection pages (Sannysoft, rebrowser, CreepJS, BrowserScan,
+# Fingerprint) with the browser engine the app ships and fails if a local check
+# regresses (navigator.webdriver, headless tokens, UA vs client-hint mismatch).
+# Never contacts Google. Remote verdicts are informational: the report and the
+# screenshots are uploaded as an artifact to compare run over run.
+
+on:
+  workflow_dispatch:
+    inputs:
+      engine:
+        description: "Browser engine plugin"
+        default: patchright-chrome
+        type: choice
+        options: [patchright-chrome, camoufox]
+  schedule:
+    - cron: "0 6 * * 1" # Mondays: catches a Chrome or Patchright update breaking stealth
+  pull_request:
+    paths:
+      - "app/src/main/scraper/browser.ts"
+      - "app/src/main/scraper/detectors.ts"
+      - "app/src/main/plugins/browser-engines.ts"
+      - "app/package-lock.json"
+
+jobs:
+  detectors:
+    runs-on: macos-latest # ships Google Chrome, like most of our users
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Camoufox
+        if: inputs.engine == 'camoufox'
+        run: |
+          npm i --prefix "$HOME/.gmaps-scraper/plugins" camoufox-js playwright-core@1.62
+          npx --prefix "$HOME/.gmaps-scraper/plugins" camoufox-js fetch
+
+      - name: Build
+        run: npm run build:main
+
+      - name: Run detectors
+        run: node dist/main/probe.js --detectors --engine "${{ inputs.engine || 'patchright-chrome' }}" --out detector-report
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: detector-report-${{ inputs.engine || 'patchright-chrome' }}
+          path: app/detector-report

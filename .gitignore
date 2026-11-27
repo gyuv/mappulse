@@ -34,3 +34,8 @@ browsers/
 
 # Hallmark redesign records
 app/.hallmark/
+
+# Probe / detector-check output
+detector-report/
+detectors-*/
+probe-*.jsonl

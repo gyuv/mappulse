@@ -1,5 +1,6 @@
-import { ChevronLeft, ChevronRight, Download, Loader2, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, Search } from "lucide-react";
 import { useMemo, useState } from "react";
+import { ExportMenu } from "@/components/export-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -12,7 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { RESULTS_PAGE_SIZE, useExportJob, useResults } from "@/hooks/use-jobs";
+import { RESULTS_PAGE_SIZE, useResults } from "@/hooks/use-jobs";
 import { useLiveScan } from "@/lib/live-scan";
 import { cn, truncate } from "@/lib/utils";
 
@@ -47,7 +48,6 @@ export function ResultsDialog({ jobId, jobName, onClose }: ResultsDialogProps) {
   const [emailOnly, setEmailOnly] = useState(false);
   const [query, setQuery] = useState("");
   const { data, isLoading, isError } = useResults(jobId, page, running);
-  const exportJob = useExportJob();
 
   const columnIdx = useMemo(() => {
     if (!data) return [];
@@ -91,21 +91,7 @@ export function ResultsDialog({ jobId, jobName, onClose }: ResultsDialogProps) {
             {data && <Badge variant="secondary">{data.total} leads</Badge>}
             {running && <Badge variant="warning">live</Badge>}
           </div>
-          {jobId && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => exportJob.mutate(jobId)}
-              disabled={exportJob.isPending}
-            >
-              {exportJob.isPending ? (
-                <Loader2 className="motion-safe:animate-spin" />
-              ) : (
-                <Download />
-              )}
-              Export CSV
-            </Button>
-          )}
+          {jobId && <ExportMenu jobId={jobId} />}
         </DialogHeader>
 
         <div className="flex flex-wrap items-center gap-2 border-b px-5 py-2 text-xs">

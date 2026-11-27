@@ -5,7 +5,12 @@
 import type {
   ApiEvent,
   ApiInterface,
+  DetectorReport,
+  ExportResult,
   Job,
+  McpStatus,
+  PluginInfo,
+  PluginSettings,
   JobSummary,
   ResultsTable,
   ReviewStats,
@@ -16,7 +21,15 @@ import type {
 
 export type {
   ApiInterface,
+  ConfigField,
+  DetectorReport,
+  DetectorSiteResult,
+  ExporterConfig,
+  ExportResult,
   Job,
+  McpStatus,
+  PluginInfo,
+  PluginSettings,
   JobData,
   JobSummary,
   ProxyHealthInfo,
@@ -78,7 +91,33 @@ export const api = {
   getSelectorHealth: (): Promise<SelectorStat[]> => callApi((a) => a.getSelectorHealth()),
   getReviewStats: (placeRef?: string): Promise<ReviewStats> =>
     callApi((a) => a.getReviewStats(placeRef)),
+
+  listPlugins: (): Promise<PluginInfo[]> => callApi((a) => a.listPlugins()),
+  getPluginSettings: (): Promise<PluginSettings> => callApi((a) => a.getPluginSettings()),
+  savePluginSettings: (patch: Partial<PluginSettings>): Promise<PluginSettings> =>
+    callApi((a) => a.savePluginSettings(patch)),
+  exportWith: (jobId: string, exporterId: string): Promise<ExportResult | null> =>
+    callApi((a) => a.exportWith(jobId, exporterId)),
+  runDetectors: (): Promise<DetectorReport> => callApi((a) => a.runDetectors()),
+  openPluginFolder: (): Promise<void> => callApi((a) => a.openPluginFolder()),
+  getMcpStatus: (): Promise<McpStatus> => callApi((a) => a.getMcpStatus()),
+  getMcpToken: (): Promise<string> => callApi((a) => a.getMcpToken()),
+  regenerateMcpToken: (): Promise<McpStatus> => callApi((a) => a.regenerateMcpToken()),
 };
+
+/** Secret fields come back from getPluginSettings masked as this value. */
+export const SECRET_MASK = "••••••••";
+
+/** True when every required field of an exporter has a value saved. */
+export function exporterConfigured(plugin: PluginInfo, settings: PluginSettings | null): boolean {
+  const config = settings?.exporters[plugin.id]?.config ?? {};
+  return (plugin.configFields ?? [])
+    .filter((f) => f.required)
+    .every((f) => {
+      const v = config[f.key];
+      return v !== undefined && v !== null && String(v).trim() !== "";
+    });
+}
 
 // ─── Events ─────────────────────────────────────────────────────────────────
 
