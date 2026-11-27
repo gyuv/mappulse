@@ -61,6 +61,13 @@ describe("extractFromHtml", () => {
   });
 });
 
+describe("email normalisation", () => {
+  it("drops a www. host from email domains", () => {
+    const x = extractFromHtml(`<a href="mailto:info@www.medcare.ae">m</a>`, "https://medcare.ae/");
+    expect(x.emails).toEqual(["info@medcare.ae"]);
+  });
+});
+
 describe("looksLikeJsShell", () => {
   it("flags script-only pages but not real content", () => {
     const shell = extractFromHtml(

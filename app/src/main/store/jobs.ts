@@ -37,6 +37,18 @@ export interface JobRecord {
   data: JobData;
 }
 
+interface JobRow {
+  id: string;
+  name: string;
+  date: string;
+  status: string;
+  data: string;
+}
+
+function toRecord(r: JobRow): JobRecord {
+  return { id: r.id, name: r.name, date: r.date, status: r.status, data: JSON.parse(r.data) as JobData };
+}
+
 /** Current jobs table schema. */
 const CREATE_JOBS = `
   CREATE TABLE jobs (
@@ -117,20 +129,13 @@ export class JobStore {
   }
 
   all(): JobRecord[] {
-    const rows = this.db.prepare("SELECT * FROM jobs ORDER BY date DESC").all() as any[];
-    return rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      date: r.date,
-      status: r.status,
-      data: JSON.parse(r.data),
-    }));
+    const rows = this.db.prepare("SELECT * FROM jobs ORDER BY date DESC").all() as JobRow[];
+    return rows.map(toRecord);
   }
 
   get(id: string): JobRecord | undefined {
-    const row = this.db.prepare("SELECT * FROM jobs WHERE id = ?").get(id) as any;
-    if (!row) return undefined;
-    return { id: row.id, name: row.name, date: row.date, status: row.status, data: JSON.parse(row.data) };
+    const row = this.db.prepare("SELECT * FROM jobs WHERE id = ?").get(id) as JobRow | undefined;
+    return row ? toRecord(row) : undefined;
   }
 
   updateStatus(id: string, status: string): void {

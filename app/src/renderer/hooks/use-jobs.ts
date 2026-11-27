@@ -13,14 +13,14 @@ export function useJobs(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
     const unsubs = [
-      onEvent("job:status", () => queryClient.invalidateQueries({ queryKey: jobsQueryKey })),
+      onEvent("job:status", () => void queryClient.invalidateQueries({ queryKey: jobsQueryKey })),
       onEvent("job:completed", () => {
         toast.success("Job completed");
-        queryClient.invalidateQueries({ queryKey: jobsQueryKey });
+        void queryClient.invalidateQueries({ queryKey: jobsQueryKey });
       }),
       onEvent("job:cancelled", () => {
         toast.info("Job cancelled");
-        queryClient.invalidateQueries({ queryKey: jobsQueryKey });
+        void queryClient.invalidateQueries({ queryKey: jobsQueryKey });
       }),
     ];
     return () => unsubs.forEach((fn) => fn());
@@ -39,7 +39,7 @@ export function useDeleteJob() {
   return useMutation({
     mutationFn: (id: string) => api.deleteJob(id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: jobsQueryKey });
+      void queryClient.invalidateQueries({ queryKey: jobsQueryKey });
       toast.success("Job deleted");
     },
     onError: (err) => toast.error(`Delete failed: ${err}`),
@@ -61,7 +61,7 @@ export function useStartScrape() {
       api.startScrape(req),
     onSuccess: (job) => {
       toast.success(`Job "${job.name}" started`);
-      queryClient.invalidateQueries({ queryKey: jobsQueryKey });
+      void queryClient.invalidateQueries({ queryKey: jobsQueryKey });
     },
   });
 }

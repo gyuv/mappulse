@@ -1,26 +1,8 @@
 import { contextBridge, ipcRenderer } from "electron";
 
-export interface ApiInterface {
-  startScrape(req: any): Promise<any>;
-  getJobs(): Promise<any[]>;
-  deleteJob(id: string): Promise<void>;
-  cancelJob(id: string): Promise<void>;
-  pauseJob(id: string): Promise<void>;
-  resumeJob(id: string): Promise<void>;
-  getJobSummary(id: string): Promise<any>;
-  getJobTiles(id: string): Promise<any[]>;
-  getResults(id: string, page?: { limit?: number; offset?: number }): Promise<any>;
-  exportResults(id: string): Promise<string>;
-  checkPlaywrightInstalled(): Promise<boolean>;
-  installPlaywright(): Promise<void>;
-  openDataFolder(): Promise<void>;
-  getAppInfo(): Promise<Record<string, string>>;
-  getSelectorHealth(): Promise<any[]>;
-  getReviewStats(placeRef?: string): Promise<any>;
-  checkForUpdate(): Promise<{ triggered: boolean }>;
-  installUpdate(): Promise<void>;
-  onEvent(event: string, callback: (...args: any[]) => void): () => void;
-}
+import type { ApiInterface } from "./api-types";
+
+export type { ApiInterface };
 
 const api: ApiInterface = {
   startScrape: (req) => ipcRenderer.invoke("scrape:start", req),
@@ -46,7 +28,7 @@ const api: ApiInterface = {
   getReviewStats: (placeRef) => ipcRenderer.invoke("reviews:stats", placeRef),
 
   onEvent: (event, callback) => {
-    const handler = (_e: any, ...args: any[]) => callback(...args);
+    const handler = (_e: Electron.IpcRendererEvent, ...args: unknown[]) => callback(...args);
     ipcRenderer.on(event, handler);
     return () => {
       ipcRenderer.removeListener(event, handler);

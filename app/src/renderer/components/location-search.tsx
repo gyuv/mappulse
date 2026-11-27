@@ -33,7 +33,7 @@ async function fetchPlaces(q: string, limit: number, signal: AbortSignal) {
   const url = `${NOMINATIM}?format=json&limit=${limit}&q=${encodeURIComponent(q)}`;
   const res = await fetch(url, { signal, headers: { Accept: "application/json" } });
   if (!res.ok) throw new Error(`Nominatim HTTP ${res.status}`);
-  const data = await res.json();
+  const data: unknown = await res.json();
   return Array.isArray(data) ? (data as NominatimResult[]) : [];
 }
 

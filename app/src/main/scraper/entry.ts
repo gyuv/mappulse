@@ -126,7 +126,7 @@ export interface Entry {
 // ─── Deep array accessor ──────────────────────────────────────────────────────
 
 /** Navigate nested arrays by index path. Returns undefined if any step fails. */
-function dig(arr: any, ...indexes: number[]): any {
+function dig(arr: unknown, ...indexes: number[]): unknown {
   let current = arr;
   for (const idx of indexes) {
     if (!Array.isArray(current) || idx >= current.length || current[idx] == null) {
@@ -137,17 +137,17 @@ function dig(arr: any, ...indexes: number[]): any {
   return current;
 }
 
-function digStr(arr: any, ...indexes: number[]): string {
+function digStr(arr: unknown, ...indexes: number[]): string {
   const v = dig(arr, ...indexes);
   return typeof v === "string" ? v : "";
 }
 
-function digNum(arr: any, ...indexes: number[]): number {
+function digNum(arr: unknown, ...indexes: number[]): number {
   const v = dig(arr, ...indexes);
   return typeof v === "number" ? v : 0;
 }
 
-function digArr(arr: any, ...indexes: number[]): any[] {
+function digArr(arr: unknown, ...indexes: number[]): unknown[] {
   const v = dig(arr, ...indexes);
   return Array.isArray(v) ? v : [];
 }
@@ -245,10 +245,10 @@ function extractStreetViewUrl(images: Image[]): string {
 // ─── EntryFromJSON ────────────────────────────────────────────────────────────
 
 export function entryFromJson(raw: string, reviewCountOnly = false): Entry {
-  const jd = JSON.parse(raw);
+  const jd: unknown = JSON.parse(raw);
   if (!Array.isArray(jd) || jd.length < 7) throw new Error("Invalid JSON structure");
 
-  const darray = jd[6];
+  const darray: unknown = jd[6];
   if (!Array.isArray(darray)) throw new Error("Invalid JSON: darray not found");
 
   const entry = entryFromPlaceArray(darray, reviewCountOnly);
@@ -275,7 +275,7 @@ export function cidFromDataId(dataId: string): string {
  * reviews-per-rating, owner, thumbnail, plus code). That lets us skip the
  * ~4.5 s browser visit per place for normal lead scraping.
  */
-export function entryFromPlaceArray(darray: any[], reviewCountOnly = false): Entry {
+export function entryFromPlaceArray(darray: unknown[], reviewCountOnly = false): Entry {
   const entry = emptyEntry();
   entry.reviewCount = Math.floor(digNum(darray, 4, 8));
 
@@ -396,10 +396,10 @@ export function entryFromPlaceArray(darray: any[], reviewCountOnly = false): Ent
 // ─── Search results parser ────────────────────────────────────────────────────
 
 export function parseSearchResults(raw: string): Entry[] {
-  const data = JSON.parse(raw);
+  const data: unknown = JSON.parse(raw);
   if (!Array.isArray(data) || data.length === 0) throw new Error("Empty JSON data");
 
-  const container = data[0];
+  const container: unknown = data[0];
   if (!Array.isArray(container)) throw new Error("Invalid business list structure");
 
   const items = digArr(container, 1);
@@ -422,7 +422,7 @@ export function parseSearchResults(raw: string): Entry[] {
 
 // ─── Reviews parser ───────────────────────────────────────────────────────────
 
-export function parseReviews(reviewsI: any[]): Review[] {
+export function parseReviews(reviewsI: unknown[]): Review[] {
   const result: Review[] = [];
 
   for (const item of reviewsI) {
@@ -510,7 +510,7 @@ export function extractReviewsFromRpcPage(data: string): Review[] {
   else if (text.startsWith(")]}'")) text = text.slice(4);
 
   try {
-    const jd = JSON.parse(text);
+    const jd: unknown = JSON.parse(text);
     if (!Array.isArray(jd) || jd.length < 3) return [];
     let reviewsI = digArr(jd, 2);
     if (reviewsI.length === 0) reviewsI = digArr(jd, 0);
@@ -538,7 +538,7 @@ export function emptyEntry(): Entry {
   };
 }
 
-function getHours(darray: any[]): Record<string, string[]> {
+function getHours(darray: unknown[]): Record<string, string[]> {
   let items = digArr(darray, 203, 0);
   if (items.length === 0) items = digArr(darray, 34, 1);
 
@@ -558,14 +558,14 @@ function getHours(darray: any[]): Record<string, string[]> {
       if (times.length > 0) hours[day] = times;
     } else {
       const timesI = digArr(item, 1);
-      const times = timesI.filter((t) => typeof t === "string") as string[];
+      const times = timesI.filter((t): t is string => typeof t === "string");
       if (times.length > 0) hours[day] = times;
     }
   }
   return hours;
 }
 
-function getPopularTimes(darray: any[]): Record<string, Record<number, number>> {
+function getPopularTimes(darray: unknown[]): Record<string, Record<number, number>> {
   const items = digArr(darray, 84, 0);
   const dayNames: Record<number, string> = {
     1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday",
@@ -580,8 +580,8 @@ function getPopularTimes(darray: any[]): Record<string, Record<number, number>> 
     const times: Record<number, number> = {};
     for (const t of timesI) {
       if (!Array.isArray(t) || t.length < 2) continue;
-      const h = Math.floor(t[0]);
-      const v = Math.floor(t[1]);
+      const h = Math.floor(Number(t[0]));
+      const v = Math.floor(Number(t[1]));
       times[h] = v;
     }
     if (dayNames[day]) result[dayNames[day]] = times;
@@ -589,7 +589,7 @@ function getPopularTimes(darray: any[]): Record<string, Record<number, number>> 
   return result;
 }
 
-function getLinkSources(arr: any[], linkPath: number[], sourcePath: number[]): LinkSource[] {
+function getLinkSources(arr: unknown[], linkPath: number[], sourcePath: number[]): LinkSource[] {
   const result: LinkSource[] = [];
   for (const item of arr) {
     if (!Array.isArray(item)) continue;
@@ -600,7 +600,7 @@ function getLinkSources(arr: any[], linkPath: number[], sourcePath: number[]): L
   return result;
 }
 
-function getOptionValues(opt: any[]): string[] {
+function getOptionValues(opt: unknown[]): string[] {
   const valuesI = digArr(opt, 2, 4, 1, 0, 0);
   const values: string[] = [];
   for (const v of valuesI) {
@@ -616,7 +616,7 @@ function getOptionValues(opt: any[]): string[] {
  * We scan a small set of candidate paths and collect [category, rating] pairs.
  * Returns [] when nothing plausible is found — never throws.
  */
-function getSubRatings(darray: any[]): SubRating[] {
+function getSubRatings(darray: unknown[]): SubRating[] {
   const result: SubRating[] = [];
   const seen = new Set<string>();
 

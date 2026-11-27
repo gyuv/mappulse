@@ -617,7 +617,9 @@ export function dedupeValidEmails(raw: string[]): string[] {
   const result: string[] = [];
 
   for (const email of raw) {
-    const normalized = email.trim().toLowerCase();
+    // "info@www.example.com" is a scraping artefact (www is a web host, not a
+    // mail domain) and passes DNS checks via its A record: drop the "www.".
+    const normalized = email.trim().toLowerCase().replace(/@www\./, "@");
     if (!normalized || seen.has(normalized)) continue;
 
     const parts = normalized.split("@");

@@ -77,7 +77,7 @@ export function SettingsView() {
       await api.installPlaywright();
       setPwInstalled(true);
     } catch (err) {
-      toast.error(`Playwright install failed: ${err}`);
+      toast.error(`Browser install failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setPwInstalling(false);
     }
@@ -87,7 +87,7 @@ export function SettingsView() {
     try {
       await api.openDataFolder();
     } catch (err) {
-      toast.error(`Failed to open data folder: ${err}`);
+      toast.error(`Failed to open data folder: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
 
@@ -110,7 +110,7 @@ export function SettingsView() {
     try {
       await api.installUpdate();
     } catch (err) {
-      toast.error(`Failed to install update: ${err}`);
+      toast.error(`Failed to install update: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
 
@@ -171,7 +171,7 @@ export function SettingsView() {
                   <span className="text-warning">Not installed</span>
                 )}
               </div>
-              <Button size="sm" onClick={installPlaywright} disabled={pwInstalling || pwInstalled === true}>
+              <Button size="sm" onClick={() => void installPlaywright()} disabled={pwInstalling || pwInstalled === true}>
                 {pwInstalling ? <Loader2 className="animate-spin" /> : <Download />}
                 {pwInstalling ? "Installing…" : "Install Now"}
               </Button>
@@ -185,7 +185,7 @@ export function SettingsView() {
               <CardDescription className="text-xs">Where your scraped results are stored</CardDescription>
             </CardHeader>
             <CardContent>
-              <Button variant="outline" size="sm" onClick={openDataFolder}>
+              <Button variant="outline" size="sm" onClick={() => void openDataFolder()}>
                 <FolderOpen />
                 Open Data Folder
               </Button>
@@ -205,7 +205,7 @@ export function SettingsView() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={handleCheckUpdate}
+                  onClick={() => void handleCheckUpdate()}
                   disabled={updateState === "checking" || updateState === "downloading"}
                 >
                   {updateState === "checking" ? (
@@ -216,7 +216,7 @@ export function SettingsView() {
                   {updateState === "checking" ? "Checking…" : "Check for Updates"}
                 </Button>
                 {updateState === "downloaded" && (
-                  <Button size="sm" onClick={handleInstallUpdate}>
+                  <Button size="sm" onClick={() => void handleInstallUpdate()}>
                     <Download />
                     Install v{updateVersion}
                   </Button>

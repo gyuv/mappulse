@@ -146,8 +146,8 @@ async function fetchReviewsRpc(page: Page, mapUrl: string, _reviewCount: number)
         const resp = await fetch(fetchUrl, { method: "GET", credentials: "include" });
         if (!resp.ok) return { error: `HTTP ${resp.status}` };
         return { data: await resp.text() };
-      } catch (e: any) {
-        return { error: e.message };
+      } catch (e: unknown) {
+        return { error: e instanceof Error ? e.message : String(e) };
       }
     }, url);
 
@@ -196,7 +196,7 @@ function extractNextPageToken(data: string): string {
   else if (text.startsWith(")]}'")) text = text.slice(4);
 
   try {
-    const result = JSON.parse(text);
+    const result: unknown = JSON.parse(text);
     if (Array.isArray(result) && result.length >= 2 && typeof result[1] === "string") {
       return result[1];
     }
@@ -229,7 +229,7 @@ async function extractReviewsFromDom(page: Page): Promise<Review[]> {
 
   for (let attempt = 0; attempt < 30; attempt++) {
     const domReviews = await page.evaluate(() => {
-      const results: any[] = [];
+      const results: Array<{ name: string; rating: number; text: string; when: string }> = [];
       const selectors = [".jftiEf", "div[data-review-id]", ".WMbnJf"];
       let elements: Element[] = [];
 

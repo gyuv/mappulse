@@ -80,7 +80,7 @@ export function initAutoUpdater(): void {
   // Initial check (delayed to avoid startup contention)
   setTimeout(() => {
     autoUpdater.checkForUpdates().catch((err) => {
-      log.warn("Update check failed:", err.message);
+      log.warn("Update check failed:", err instanceof Error ? err.message : String(err));
     });
   }, 10_000);
 

@@ -138,7 +138,7 @@ export function JobsView({ onNavigate }: { onNavigate: (view: View) => void }) {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
+          <Button variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching}>
             {isFetching ? <Loader2 className="animate-spin" /> : <RefreshCw />}
             Refresh
           </Button>

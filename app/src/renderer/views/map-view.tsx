@@ -29,7 +29,7 @@ import type { View } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
 // Fix Leaflet default marker icons under a bundler.
-delete (L.Icon.Default.prototype as any)._getIconUrl;
+delete (L.Icon.Default.prototype as unknown as { _getIconUrl?: unknown })._getIconUrl;
 L.Icon.Default.mergeOptions({
   iconRetinaUrl: markerIcon2x,
   iconUrl: markerIcon,
@@ -57,7 +57,7 @@ interface MapViewProps {
   onNavigate: (view: View) => void;
 }
 
-export function MapView({ onNavigate }: MapViewProps) {
+export function MapView(_props: MapViewProps) {
   const [form, setForm] = useState<ScrapeFormState>(DEFAULT_FORM);
   const [showGrid, setShowGrid] = useState(true);
   const mapRef = useRef<L.Map | null>(null);

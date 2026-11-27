@@ -41,17 +41,19 @@ function createWindow(): void {
   });
 
   // Open external links in default browser
+  // Open external links in the default browser — web links only, never
+  // file:, custom protocol or other schemes a page could abuse.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
     return { action: "deny" };
   });
 
   // Load the app
   if (process.env.NODE_ENV === "development" || !app.isPackaged) {
-    mainWindow.loadURL("http://localhost:5173");
+    void mainWindow.loadURL("http://localhost:5173");
     mainWindow.webContents.openDevTools({ mode: "detach" });
   } else {
-    mainWindow.loadFile(path.join(__dirname, "../renderer/index.html"));
+    void mainWindow.loadFile(path.join(__dirname, "../renderer/index.html"));
   }
 
   mainWindow.on("closed", () => {
@@ -76,7 +78,7 @@ if (!gotTheLock) {
     }
   });
 
-  app.whenReady().then(() => {
+  void app.whenReady().then(() => {
     log.info(`App starting: v${app.getVersion()} (${process.platform}/${process.arch})`);
     registerIpcHandlers(() => mainWindow);
     createWindow();
