@@ -6,9 +6,9 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 export function formatDate(d: unknown): string {
-  if (!d) return "—";
+  if (!d) return "n/a";
   const date = new Date(d as string);
-  if (isNaN(date.getTime())) return "—";
+  if (isNaN(date.getTime())) return "n/a";
   return date.toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
@@ -18,9 +18,9 @@ export function formatDate(d: unknown): string {
 }
 
 export function relativeTime(d: unknown): string {
-  if (!d) return "—";
+  if (!d) return "n/a";
   const date = new Date(d as string);
-  if (isNaN(date.getTime())) return "—";
+  if (isNaN(date.getTime())) return "n/a";
   const diff = Date.now() - date.getTime();
   const mins = Math.floor(diff / 60_000);
   if (mins < 1) return "just now";

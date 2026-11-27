@@ -25,16 +25,16 @@ export function ProxyIndicator({ proxyText }: ProxyIndicatorProps) {
   if (health && count > 0) {
     if (health.healthy === 0) {
       tone = "warn";
-      text = `0/${health.total} proxies healthy — all failed the check.`;
+      text = `0/${health.total} proxies healthy: all failed the check.`;
     } else {
       tone = "ok";
-      text = `${health.healthy}/${health.total} proxies healthy · dead proxies dropped for this run`;
+      text = `${health.healthy}/${health.total} proxies healthy; the rest are dropped for this run`;
     }
   } else if (count === 0) {
-    text = "No proxies — scraping from your own IP.";
+    text = "No proxies: scanning from your own connection.";
   } else {
     tone = "ok";
-    text = `${count} prox${count === 1 ? "y" : "ies"} configured · rotated round-robin · health-checked before each run`;
+    text = `${count} prox${count === 1 ? "y" : "ies"} configured, rotated in turn and checked before each run`;
   }
 
   return (

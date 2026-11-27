@@ -166,7 +166,7 @@ export function LocationSearch({ onSelect }: LocationSearchProps) {
 
   return (
     <div ref={containerRef} className="relative">
-      <div className="flex gap-2 rounded-lg border border-border/70 bg-card/90 p-1.5 shadow-lg backdrop-blur-md">
+      <div className="flex gap-1 border-2 border-foreground bg-card p-1 shadow-[var(--shadow-card)]">
         <Input
           placeholder="Search city, country, or place…"
           value={query}
@@ -177,7 +177,7 @@ export function LocationSearch({ onSelect }: LocationSearchProps) {
           aria-expanded={open}
           aria-autocomplete="list"
           aria-label="Search location"
-          className="h-8 border-0 bg-transparent shadow-none focus-visible:ring-0"
+          className="h-8 border-0 bg-transparent focus-visible:outline-offset-0"
         />
         <Button
           size="sm"
@@ -187,7 +187,7 @@ export function LocationSearch({ onSelect }: LocationSearchProps) {
           className="h-8 px-3"
           aria-label="Search"
         >
-          {loading ? <Loader2 className="animate-spin" /> : <Search />}
+          {loading ? <Loader2 className="motion-safe:animate-spin" /> : <Search />}
         </Button>
       </div>
 
@@ -195,7 +195,7 @@ export function LocationSearch({ onSelect }: LocationSearchProps) {
         <ul
           role="listbox"
           aria-label="Location suggestions"
-          className="absolute top-full z-[600] mt-1.5 max-h-72 w-full overflow-y-auto rounded-lg border border-border/70 bg-popover py-1 shadow-xl"
+          className="absolute top-full z-[600] mt-1 max-h-72 w-full overflow-y-auto border-2 border-foreground bg-popover shadow-[var(--shadow-card)]"
         >
           {results.map((r, i) => {
             const [primary, ...rest] = r.display_name.split(",");
@@ -217,7 +217,7 @@ export function LocationSearch({ onSelect }: LocationSearchProps) {
                   <span className="min-w-0">
                     <span className="block truncate text-xs font-medium">{primary}</span>
                     {rest.length > 0 && (
-                      <span className="block truncate text-[11px] text-muted-foreground">
+                      <span className="block truncate text-xs text-muted-foreground">
                         {rest.join(",").trim()}
                       </span>
                     )}

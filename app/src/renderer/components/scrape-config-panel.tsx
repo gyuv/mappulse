@@ -1,4 +1,4 @@
-import { ChevronDown, Lightbulb, Loader2, Play, SlidersHorizontal, Globe } from "lucide-react";
+import { ChevronDown, Loader2, Play } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { computeGridCellCount } from "@/components/grid-overlay";
 import { ProxyIndicator } from "@/components/proxy-indicator";
@@ -14,7 +14,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
 import { LANGUAGES } from "@/lib/languages";
@@ -82,7 +81,7 @@ const STRATEGY_OPTIONS: {
   {
     value: "quick",
     label: "Quick",
-    description: "Fastest — fewer results, basic fields",
+    description: "Fastest: fewer results, basic fields",
     zoom: 14,
     depth: 3,
     fastMode: true,
@@ -98,7 +97,7 @@ const STRATEGY_OPTIONS: {
   {
     value: "detailed",
     label: "Detailed",
-    description: "Thorough — denser grid, deeper scroll",
+    description: "Thorough: denser grid, deeper scroll",
     zoom: 16,
     depth: 20,
     fastMode: false,
@@ -106,7 +105,7 @@ const STRATEGY_OPTIONS: {
   {
     value: "deep",
     label: "Deep",
-    description: "Maximum coverage — densest grid, slowest",
+    description: "Maximum coverage: densest grid, slowest",
     zoom: 17,
     depth: 40,
     fastMode: false,
@@ -122,47 +121,57 @@ interface ScrapeConfigPanelProps {
   running?: boolean;
 }
 
-/** A small inline hint with a lightbulb icon. */
+/** A short note under a field. `warn` is an amber plate under ink text. */
 function Hint({ children, tone = "info" }: { children: React.ReactNode; tone?: "info" | "warn" }) {
   return (
     <p
       className={cn(
-        "flex items-start gap-1.5 rounded-md px-2 py-1.5 text-[11px] leading-snug",
+        "text-xs leading-snug",
         tone === "warn"
-          ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
-          : "bg-muted/60 text-muted-foreground"
+          ? "border-2 border-foreground bg-amber px-2 py-1.5 text-foreground"
+          : "text-muted-foreground"
       )}
     >
-      <Lightbulb className="mt-px h-3 w-3 shrink-0" />
-      <span>{children}</span>
+      {children}
     </p>
   );
 }
 
+/** One step of the route: a numbered sign, a title, its fields. */
 function Section({
+  step,
   title,
-  icon,
   children,
   defaultOpen = true,
 }: {
+  step: number;
   title: string;
-  icon?: React.ReactNode;
   children: React.ReactNode;
   defaultOpen?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <Collapsible open={open} onOpenChange={setOpen}>
-      <CollapsibleTrigger className="flex w-full items-center justify-between rounded-md px-1 py-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground cursor-pointer">
-        <span className="flex items-center gap-1.5">
-          {icon}
-          {title}
+    <Collapsible open={open} onOpenChange={setOpen} className="border-b-2 border-foreground">
+      <CollapsibleTrigger className="group flex h-11 w-full cursor-pointer items-center gap-3 px-4 text-left text-sm font-extrabold transition-colors duration-[var(--dur-micro)] hover:bg-muted">
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center bg-foreground text-xs text-background">
+          {step}
         </span>
-        <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")} />
+        <span className="flex-1">{title}</span>
+        <ChevronDown
+          className={cn(
+            "h-4 w-4 transition-transform duration-[var(--dur-micro)]",
+            open && "rotate-180"
+          )}
+        />
       </CollapsibleTrigger>
-      <CollapsibleContent className="space-y-3 px-1 pb-3 pt-2">{children}</CollapsibleContent>
+      <CollapsibleContent className="space-y-4 px-4 pb-5 pt-1">{children}</CollapsibleContent>
     </Collapsible>
   );
+}
+
+/** Field label: the body face, a step smaller, sentence case. */
+function FieldLabel(props: React.ComponentProps<typeof Label>) {
+  return <Label {...props} className={cn("text-xs font-medium", props.className)} />;
 }
 
 export function ScrapeConfigPanel({
@@ -189,71 +198,28 @@ export function ScrapeConfigPanel({
     form.zoom || 15
   );
   const totalSearches = gridCells * keywordCount;
-  // Conservative yield: 2–10 unique leads per grid search after dedup & radius filter.
+  // Conservative yield: 2 to 10 unique leads per tile search after dedupe and the radius filter.
   const estLow = Math.round(totalSearches * 2);
   const estHigh = Math.round(totalSearches * 10);
-  const coverageLabel =
-    estHigh > 20000
-      ? `~${(estLow / 1000).toFixed(0)}k–${(estHigh / 1000).toFixed(0)}k`
-      : `~${estLow.toLocaleString()}–${estHigh.toLocaleString()}`;
+  const fmt = (n: number) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n.toLocaleString());
 
   return (
     <form
       onSubmit={handleSubmit}
-      className="flex max-h-full w-80 flex-col overflow-hidden rounded-xl border border-border/70 bg-card/90 shadow-xl backdrop-blur-md"
+      className="flex h-full w-[22rem] shrink-0 flex-col border-r-2 border-foreground bg-background"
+      aria-label="New scan"
     >
-      <div className="flex-1 space-y-1 overflow-y-auto p-4">
-        <Section title="Job Configuration" icon={<SlidersHorizontal className="h-3.5 w-3.5" />}>
+      <div className="border-b-2 border-foreground px-4 pb-3 pt-4">
+        <h2 className="text-lg">New scan</h2>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Click the map to set the centre; drag the marker to fine-tune.
+        </p>
+      </div>
+
+      <div className="flex-1 overflow-y-auto">
+        <Section step={1} title="What to find">
           <div className="space-y-1.5">
-            <Label className="text-xs">Strategy</Label>
-            <Select
-              value={form.strategy}
-              onValueChange={(v) => {
-                const preset = STRATEGY_OPTIONS.find((s) => s.value === v);
-                if (preset) {
-                  // Auto-fill the individual controls; they stay editable.
-                  onChange({
-                    strategy: preset.value,
-                    zoom: preset.zoom,
-                    depth: preset.depth,
-                    fastMode: preset.fastMode,
-                  });
-                } else {
-                  onChange({ strategy: v });
-                }
-              }}
-            >
-              <SelectTrigger className="h-8 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {STRATEGY_OPTIONS.map((s) => (
-                  <SelectItem key={s.value} value={s.value} className="text-xs">
-                    {s.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <p className="text-[11px] leading-snug text-muted-foreground">
-              {STRATEGY_OPTIONS.find((s) => s.value === form.strategy)?.description ?? ""}
-            </p>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="job-name" className="text-xs">
-              Job Name
-            </Label>
-            <Input
-              id="job-name"
-              placeholder="e.g. Dubai Restaurants"
-              value={form.name}
-              onChange={(e) => onChange({ name: e.target.value })}
-              className="h-8 text-xs"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="job-keywords" className="text-xs">
-              Keywords (one per line)
-            </Label>
+            <FieldLabel htmlFor="job-keywords">Keywords, one per line</FieldLabel>
             <Textarea
               id="job-keywords"
               rows={4}
@@ -263,63 +229,100 @@ export function ScrapeConfigPanel({
               className="text-xs"
             />
             <Hint>
-              Use multiple keyword variations for maximum coverage — e.g. "IT companies", "software
-              companies", "tech startups", "SaaS companies". Each keyword runs its own full grid
-              pass; duplicates are removed automatically.
+              Each keyword runs its own pass over the map; duplicates are removed. Variations (“IT
+              companies”, “software companies”) find more.
             </Hint>
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs">Language</Label>
-            <Select value={form.lang} onValueChange={(v) => onChange({ lang: v })}>
-              <SelectTrigger className="h-8 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {LANGUAGES.map((l) => (
-                  <SelectItem key={l.value} value={l.value} className="text-xs">
-                    {l.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <FieldLabel htmlFor="job-name">Job name</FieldLabel>
+            <Input
+              id="job-name"
+              placeholder="e.g. Dubai restaurants"
+              value={form.name}
+              onChange={(e) => onChange({ name: e.target.value })}
+              className="h-9 text-xs"
+            />
           </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <FieldLabel>Strategy</FieldLabel>
+              <Select
+                value={form.strategy}
+                onValueChange={(v) => {
+                  const preset = STRATEGY_OPTIONS.find((s) => s.value === v);
+                  if (preset) {
+                    // Auto-fill the individual controls; they stay editable.
+                    onChange({
+                      strategy: preset.value,
+                      zoom: preset.zoom,
+                      depth: preset.depth,
+                      fastMode: preset.fastMode,
+                    });
+                  } else {
+                    onChange({ strategy: v });
+                  }
+                }}
+              >
+                <SelectTrigger className="h-9 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {STRATEGY_OPTIONS.map((s) => (
+                    <SelectItem key={s.value} value={s.value} className="text-xs">
+                      {s.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <FieldLabel>Language</FieldLabel>
+              <Select value={form.lang} onValueChange={(v) => onChange({ lang: v })}>
+                <SelectTrigger className="h-9 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {LANGUAGES.map((l) => (
+                    <SelectItem key={l.value} value={l.value} className="text-xs">
+                      {l.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <Hint>{STRATEGY_OPTIONS.find((s) => s.value === form.strategy)?.description ?? ""}</Hint>
         </Section>
 
-        <Separator />
-
-        <Section title="Location & Radius" icon={<Globe className="h-3.5 w-3.5" />}>
-          <div className="grid grid-cols-2 gap-2">
+        <Section step={2} title="Where">
+          <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="lat" className="text-xs">
-                Latitude
-              </Label>
+              <FieldLabel htmlFor="lat">Latitude</FieldLabel>
               <Input
                 id="lat"
                 type="number"
                 step="any"
                 value={form.lat}
                 onChange={(e) => onChange({ lat: e.target.value })}
-                className="h-8 text-xs"
+                className="h-9 text-xs"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="lon" className="text-xs">
-                Longitude
-              </Label>
+              <FieldLabel htmlFor="lon">Longitude</FieldLabel>
               <Input
                 id="lon"
                 type="number"
                 step="any"
                 value={form.lon}
                 onChange={(e) => onChange({ lon: e.target.value })}
-                className="h-8 text-xs"
+                className="h-9 text-xs"
               />
             </div>
           </div>
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <Label className="text-xs">Radius</Label>
-              <span className="text-[11px] tabular-nums text-muted-foreground">{radiusLabel}</span>
+          <div className="space-y-2">
+            <div className="flex items-baseline justify-between">
+              <FieldLabel>Radius</FieldLabel>
+              <span className="text-sm font-extrabold">{radiusLabel}</span>
             </div>
             <Slider
               min={500}
@@ -327,18 +330,17 @@ export function ScrapeConfigPanel({
               step={500}
               value={[form.radius]}
               onValueChange={([v]) => onChange({ radius: v })}
+              aria-label="Radius"
             />
             {form.radius >= 20000 && (
               <Hint tone="warn">
-                Large radius detected. For a city-wide scrape, pair this with the "Deep" strategy
-                and increase Max Job Time to 30–60 min so the grid has time to cover every cell.
+                A city-wide radius: use the Deep strategy and raise the max job time to 30 to 60
+                minutes. A job that runs out of time pauses and resumes later.
               </Hint>
             )}
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="zoom" className="text-xs">
-              Zoom Level (0–21)
-            </Label>
+            <FieldLabel htmlFor="zoom">Zoom level, 0 to 21</FieldLabel>
             <Input
               id="zoom"
               type="number"
@@ -346,24 +348,134 @@ export function ScrapeConfigPanel({
               max={21}
               value={form.zoom}
               onChange={(e) => onChange({ zoom: parseInt(e.target.value) || 0 })}
-              className="h-8 text-xs"
+              className="h-9 text-xs"
             />
           </div>
-          <p className="text-[11px] leading-snug text-muted-foreground">
-            ⓘ Click the map to set the center — drag the marker to fine-tune.
-          </p>
         </Section>
 
-        <Separator />
-
-        <Section title="Advanced Options" defaultOpen={false}>
+        <Section step={3} title="Options" defaultOpen={false}>
+          <div className="space-y-2.5">
+            <div className="flex items-start gap-2.5">
+              <Checkbox
+                id="email"
+                checked={form.email}
+                onCheckedChange={(v) => onChange({ email: v === true })}
+                className="mt-0.5"
+              />
+              <Label htmlFor="email" className="cursor-pointer text-xs font-normal leading-snug">
+                Enrich from websites (emails, phones, socials)
+              </Label>
+            </div>
+            <div className="flex items-start gap-2.5">
+              <Checkbox
+                id="fastmode"
+                checked={form.fastMode}
+                onCheckedChange={(v) => onChange({ fastMode: v === true })}
+                className="mt-0.5"
+              />
+              <Label htmlFor="fastmode" className="cursor-pointer text-xs font-normal leading-snug">
+                Fast mode (reduced data)
+              </Label>
+            </div>
+            <div className="flex items-start gap-2.5">
+              <Checkbox
+                id="place-pages"
+                checked={form.placePages}
+                onCheckedChange={(v) => onChange({ placePages: v === true })}
+                className="mt-0.5"
+              />
+              <Label
+                htmlFor="place-pages"
+                className="cursor-pointer text-xs font-normal leading-snug"
+              >
+                Full place pages (owner, review snippets), slower
+              </Label>
+            </div>
+            <div className="flex items-start gap-2.5">
+              <Checkbox
+                id="monitor-reviews"
+                checked={form.monitorReviews}
+                onCheckedChange={(v) => onChange({ monitorReviews: v === true })}
+                className="mt-0.5"
+              />
+              <Label
+                htmlFor="monitor-reviews"
+                className="cursor-pointer text-xs font-normal leading-snug"
+              >
+                Monitor reviews across runs
+              </Label>
+            </div>
+            {form.monitorReviews && (
+              <div className="grid grid-cols-2 gap-3 pl-6">
+                <div className="space-y-1.5">
+                  <FieldLabel htmlFor="reviews-after">After</FieldLabel>
+                  <Input
+                    id="reviews-after"
+                    type="date"
+                    value={form.reviewsAfter}
+                    onChange={(e) => onChange({ reviewsAfter: e.target.value })}
+                    className="h-9 text-xs"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <FieldLabel htmlFor="reviews-before">Before</FieldLabel>
+                  <Input
+                    id="reviews-before"
+                    type="date"
+                    value={form.reviewsBefore}
+                    onChange={(e) => onChange({ reviewsBefore: e.target.value })}
+                    className="h-9 text-xs"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <div className="space-y-1.5">
+              <FieldLabel htmlFor="maxtime">Max time</FieldLabel>
+              <Input
+                id="maxtime"
+                value={form.maxTime}
+                onChange={(e) => onChange({ maxTime: e.target.value })}
+                className="h-9 text-xs"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <FieldLabel htmlFor="delay">Delay, s</FieldLabel>
+              <Input
+                id="delay"
+                type="number"
+                min={0}
+                max={120}
+                value={form.delay}
+                onChange={(e) => onChange({ delay: parseInt(e.target.value) || 0 })}
+                className="h-9 text-xs"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <FieldLabel htmlFor="depth">Scroll depth</FieldLabel>
+              <Input
+                id="depth"
+                type="number"
+                min={1}
+                value={form.depth}
+                onChange={(e) => onChange({ depth: parseInt(e.target.value) || 1 })}
+                className="h-9 text-xs"
+              />
+            </div>
+          </div>
+          <Hint>
+            Google returns at most 100 places per search, so the area is split into tiles. Bigger
+            areas need more time; a job that runs out pauses and resumes. Delay adds a random wait
+            of up to that many seconds before each search (0 is off).
+          </Hint>
           <div className="space-y-1.5">
-            <Label className="text-xs">Search request method</Label>
+            <FieldLabel>Search request method</FieldLabel>
             <Select
               value={form.searchTransport}
               onValueChange={(v) => onChange({ searchTransport: v === "page" ? "page" : "api" })}
             >
-              <SelectTrigger className="h-8 text-xs">
+              <SelectTrigger className="h-9 text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -375,135 +487,13 @@ export function ScrapeConfigPanel({
                 </SelectItem>
               </SelectContent>
             </Select>
-            <Hint>Getting blocked or empty results? Try "Browser fetch" and compare.</Hint>
-          </div>
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id="fastmode"
-              checked={form.fastMode}
-              onCheckedChange={(v) => onChange({ fastMode: v === true })}
-            />
-            <Label htmlFor="fastmode" className="text-xs font-normal">
-              Fast Mode (reduced data)
-            </Label>
-          </div>
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id="email"
-              checked={form.email}
-              onCheckedChange={(v) => onChange({ email: v === true })}
-            />
-            <Label htmlFor="email" className="text-xs font-normal">
-              Enrich from websites (emails, phones, socials)
-            </Label>
-          </div>
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id="place-pages"
-              checked={form.placePages}
-              onCheckedChange={(v) => onChange({ placePages: v === true })}
-            />
-            <Label htmlFor="place-pages" className="text-xs font-normal">
-              Full place pages (owner, review snippets) — slower
-            </Label>
-          </div>
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="monitor-reviews"
-                checked={form.monitorReviews}
-                onCheckedChange={(v) => onChange({ monitorReviews: v === true })}
-              />
-              <Label htmlFor="monitor-reviews" className="text-xs font-normal">
-                Monitor reviews (track changes across runs)
-              </Label>
-            </div>
-            {form.monitorReviews && (
-              <div className="grid grid-cols-2 gap-2 pl-6">
-                <div className="space-y-1.5">
-                  <Label htmlFor="reviews-after" className="text-xs">
-                    After
-                  </Label>
-                  <Input
-                    id="reviews-after"
-                    type="date"
-                    value={form.reviewsAfter}
-                    onChange={(e) => onChange({ reviewsAfter: e.target.value })}
-                    className="h-8 text-xs"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="reviews-before" className="text-xs">
-                    Before
-                  </Label>
-                  <Input
-                    id="reviews-before"
-                    type="date"
-                    value={form.reviewsBefore}
-                    onChange={(e) => onChange({ reviewsBefore: e.target.value })}
-                    className="h-8 text-xs"
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="depth" className="text-xs">
-                Scroll Depth
-              </Label>
-              <Input
-                id="depth"
-                type="number"
-                min={1}
-                value={form.depth}
-                onChange={(e) => onChange({ depth: parseInt(e.target.value) || 1 })}
-                className="h-8 text-xs"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="maxtime" className="text-xs">
-                Max Job Time
-              </Label>
-              <Input
-                id="maxtime"
-                value={form.maxTime}
-                onChange={(e) => onChange({ maxTime: e.target.value })}
-                className="h-8 text-xs"
-              />
-            </div>
-          </div>
-          <Hint>
-            Google caps each search at ~100 results. The engine works around this by splitting your
-            radius into a grid of cells (up to 1,200 searches). Give it enough time: 10 min ≈ 2–3k
-            leads, 30 min ≈ 8–10k, 60 min ≈ 15k+.
-          </Hint>
-          <div className="space-y-1.5">
-            <Label htmlFor="delay" className="text-xs">
-              Delay between searches (sec)
-            </Label>
-            <Input
-              id="delay"
-              type="number"
-              min={0}
-              max={120}
-              value={form.delay}
-              onChange={(e) => onChange({ delay: parseInt(e.target.value) || 0 })}
-              className="h-8 text-xs"
-            />
-            <p className="text-[11px] text-muted-foreground">
-              Random wait up to this many seconds before each search. 0 = off.
-            </p>
+            <Hint>Blocked or empty results? Try browser fetch and compare.</Hint>
           </div>
         </Section>
 
-        <Separator />
-
-        <Section title="Proxies" defaultOpen={false}>
+        <Section step={4} title="Proxies" defaultOpen={false}>
           <div className="space-y-1.5">
-            <Label htmlFor="proxies" className="text-xs">
-              Proxy list (one per line)
-            </Label>
+            <FieldLabel htmlFor="proxies">Proxy list, one per line</FieldLabel>
             <Textarea
               id="proxies"
               rows={3}
@@ -514,38 +504,49 @@ export function ScrapeConfigPanel({
             />
             <ProxyIndicator proxyText={form.proxies} />
             <Hint>
-              Long scrapes (15+ min) can trigger Google rate-limiting. Rotating residential proxies
-              keep the grid running without blocks. Proxies are health-checked before the job
-              starts.
+              Long scans can trigger Google rate limits. Rotating residential proxies keep the grid
+              running; each one is health-checked before the job starts.
             </Hint>
           </div>
         </Section>
       </div>
 
-      <div className="border-t p-3 space-y-2">
-        <div className="flex items-center justify-between rounded-md bg-muted/50 px-2.5 py-1.5 text-[11px]">
-          <span className="text-muted-foreground">Grid searches</span>
-          <span className="font-medium tabular-nums">{totalSearches} cells</span>
-        </div>
-        <div className="flex items-center justify-between rounded-md bg-muted/50 px-2.5 py-1.5 text-[11px]">
-          <span className="text-muted-foreground">Est. leads (approx)</span>
-          <span className="font-medium tabular-nums">{coverageLabel}</span>
-        </div>
-        <Button type="submit" className="w-full" disabled={starting || running}>
+      {/* The plate: what this scan will cost, then the one action. */}
+      <div className="border-t-2 border-foreground bg-board p-4 text-board-ink">
+        <dl className="mb-3 grid grid-cols-2 gap-3">
+          <div>
+            <dt className="text-xs font-medium text-board-muted">Tile searches</dt>
+            <dd className="text-2xl font-extrabold leading-tight text-amber">
+              {totalSearches.toLocaleString()}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium text-board-muted">Estimated leads</dt>
+            <dd className="text-2xl font-extrabold leading-tight text-amber">
+              {fmt(estLow)} to {fmt(estHigh)}
+            </dd>
+          </div>
+        </dl>
+        <Button
+          type="submit"
+          size="lg"
+          className="w-full hover:border-board-ink hover:bg-board-ink hover:text-board"
+          disabled={starting || running}
+        >
           {running ? (
             <>
-              <Loader2 className="animate-spin" />
-              Scan running…
+              <Loader2 className="motion-safe:animate-spin" />
+              Scan running
             </>
           ) : starting ? (
             <>
-              <Loader2 className="animate-spin" />
-              Starting…
+              <Loader2 className="motion-safe:animate-spin" />
+              Starting
             </>
           ) : (
             <>
               <Play />
-              Start Scraping
+              Start scan
             </>
           )}
         </Button>

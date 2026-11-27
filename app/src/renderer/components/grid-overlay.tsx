@@ -8,6 +8,7 @@
 import L from "leaflet";
 import { useMemo } from "react";
 import { Rectangle } from "react-leaflet";
+import { useMapPalette } from "@/lib/map-palette";
 import { planBaseTiles, type TilePlan } from "../../main/scraper/grid";
 
 const KM_PER_DEGREE_LAT = 111.32;
@@ -27,6 +28,7 @@ export function usePlan(lat: number, lon: number, radius: number, zoom: number):
 export function GridOverlay({ lat, lon, radius, zoom, visible }: GridOverlayProps) {
   const plan = usePlan(lat, lon, radius, zoom);
   const renderer = useMemo(() => L.canvas({ padding: 0.5 }), []);
+  const palette = useMapPalette();
 
   if (!visible || plan.cells.length === 0) return null;
 
@@ -46,10 +48,10 @@ export function GridOverlay({ lat, lon, radius, zoom, visible }: GridOverlayProp
               [cell.lat + halfLat, cell.lon + halfLon],
             ]}
             pathOptions={{
-              color: "#22c55e",
-              weight: 0.8,
-              opacity: 0.6,
-              fillColor: "#22c55e",
+              color: palette.ink,
+              weight: 1,
+              opacity: 0.45,
+              fillColor: palette.cobalt,
               fillOpacity: 0.04,
             }}
           />

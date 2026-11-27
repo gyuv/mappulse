@@ -1,9 +1,9 @@
 appId: com.gosom.gmaps-scraper
-productName: MapReach
+productName: Google Maps Leads Scraper
 publish:
   provider: github
   owner: userisaziz
-  repo: gscrapper
+  repo: google-maps-leads-scraper
   releaseType: release
 directories:
   output: release
@@ -27,6 +27,7 @@ nsis:
   allowToChangeInstallationDirectory: true
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
+  artifactName: GoogleMapsLeadsScraper-Setup-${version}.exe
 mac:
   target:
     - target: dmg
@@ -50,11 +51,13 @@ linux:
         - x64
   icon: build/icon.png
   category: Utility
+  artifactName: GoogleMapsLeadsScraper-${version}.AppImage
   extraResources:
     - from: browsers/linux-${arch}
       to: playwright-browsers
       filter: ["**/*"]
 dmg:
+  artifactName: GoogleMapsLeadsScraper-${version}-${arch}.dmg
   contents:
     - x: 130
       y: 220

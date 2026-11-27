@@ -31,3 +31,6 @@ browsers/
 # Playwright browser downloads
 .local-browsers/
 .cache/
+
+# Hallmark redesign records
+app/.hallmark/

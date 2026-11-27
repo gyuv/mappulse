@@ -4,6 +4,9 @@ import { createRoot } from "react-dom/client";
 import { Toaster } from "sonner";
 import App from "@/App";
 import { ThemeProvider } from "@/hooks/use-theme";
+import "@fontsource/chivo-mono/400.css";
+import "@fontsource/chivo-mono/500.css";
+import "@fontsource/chivo-mono/800.css";
 import "@/index.css";
 
 const queryClient = new QueryClient({

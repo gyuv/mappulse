@@ -198,7 +198,7 @@ export function trackJob(jobId: string, name = ""): void {
   // The engine starts the moment the job is created, so its first status
   // events can arrive before this runs: assume running, then sync once.
   state = { ...empty(), jobId, jobName: name, status: "running", startedAt: Date.now() };
-  pushLog("info", "Job started — launching browser…");
+  pushLog("info", "Job started, launching the browser");
   commit();
   void api.getJobs().then((jobs) => {
     const j = jobs.find((x) => x.id === jobId);
@@ -240,7 +240,7 @@ export async function openJob(job: Job): Promise<void> {
   };
   pushLog(
     "info",
-    `Opened “${job.name || "Untitled"}” (${job.status}) — ${summary?.places ?? 0} leads saved`
+    `Opened “${job.name || "Untitled"}” (${job.status}), ${summary?.places ?? 0} leads saved`
   );
   commit();
 }
@@ -298,14 +298,14 @@ export function startLiveScanListener(): void {
     if (d.replan) {
       pushLog(
         "warn",
-        `Dense area — switching to a finer grid (z${d.gridZoom}, ${d.totalCells} tiles)`
+        `Dense area: switching to a finer grid (z${d.gridZoom}, ${d.totalCells} tiles)`
       );
     } else {
       const done = (d.cells ?? []).filter((c) => c.status === "ok" || c.status === "empty").length;
       pushLog(
         "info",
         `“${d.keyword}”: ${d.totalCells} tiles planned` +
-          (done > 0 ? ` · ${done} already done, resuming` : "")
+          (done > 0 ? `, ${done} already done, resuming` : "")
       );
     }
     commit();
@@ -323,7 +323,7 @@ export function startLiveScanListener(): void {
       if (d.status === "ok") {
         pushLog(
           "ok",
-          `${where}: ${d.results} results · ${d.newResults} new${lt.saturated ? " · saturated → will split" : ""}`
+          `${where}: ${d.results} results, ${d.newResults} new${lt.saturated ? ", dense, splitting" : ""}`
         );
       } else if (d.status === "empty") {
         pushLog("info", `${where}: no businesses`);
@@ -331,9 +331,9 @@ export function startLiveScanListener(): void {
         pushLog(
           d.status === "consent" || d.status === "network" ? "warn" : "error",
           `${where}: ${OUTCOME_LABEL[d.status] ?? d.status}` +
-            (d.httpStatus ? ` · HTTP ${d.httpStatus}` : "") +
-            (d.attempts && d.attempts > 1 ? ` · ${d.attempts} attempts` : "") +
-            (d.detail ? ` · ${d.detail}` : "")
+            (d.httpStatus ? `, HTTP ${d.httpStatus}` : "") +
+            (d.attempts && d.attempts > 1 ? `, ${d.attempts} attempts` : "") +
+            (d.detail ? `, ${d.detail}` : "")
         );
       }
     }
@@ -419,7 +419,7 @@ export function startLiveScanListener(): void {
     }
     pushLog(
       "ok",
-      `lead: ${d.title}${d.email ? ` · ✉ ${d.email}` : ""}${d.method === "browser" ? " (browser)" : ""}`
+      `Lead: ${d.title}${d.email ? `, ${d.email}` : ""}${d.method === "browser" ? " (via browser)" : ""}`
     );
     commit();
   });
@@ -445,7 +445,7 @@ export function startLiveScanListener(): void {
       state.resumeAt = new Date(Date.now() + d.waitMs).toISOString();
       pushLog(
         "warn",
-        `${OUTCOME_LABEL[d.reason] ?? d.reason}${d.tile ? ` on tile ${d.tile}` : ""} — cooling down ${Math.round(d.waitMs / 1000)}s`
+        `${OUTCOME_LABEL[d.reason] ?? d.reason}${d.tile ? ` on tile ${d.tile}` : ""}: cooling down ${Math.round(d.waitMs / 1000)}s`
       );
     } else if (d.final) {
       pushLog("error", `${d.message ?? "Blocked by Google"} Paused; nothing is lost.`);
@@ -481,7 +481,7 @@ export function startLiveScanListener(): void {
       state.tiles = tiles;
       pushLog(
         d.status === "completed" ? "ok" : d.status === "failed" ? "error" : "info",
-        `Job ${d.status}${d.status === "paused" ? " — progress saved, Resume continues from here" : ""}`
+        `Job ${d.status}${d.status === "paused" ? ". Progress is saved; resume continues from here" : ""}`
       );
       // Pick up failure_reason / resume_at written by the engine.
       void api.getJobs().then((jobs) => {

@@ -18,6 +18,7 @@ import {
 } from "@/components/scrape-config-panel";
 import { useExportJob, useJobs, useStartScrape } from "@/hooks/use-jobs";
 import { trackJob, useLiveScan } from "@/lib/live-scan";
+import { useMapPalette } from "@/lib/map-palette";
 import type { View } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
@@ -57,12 +58,19 @@ export function MapView(_props: MapViewProps) {
 
   const startScrape = useStartScrape();
   const live = useLiveScan();
+  const palette = useMapPalette();
   const liveActive = live.jobId !== null;
   const exportJob = useExportJob();
   const [resultsFor, setResultsFor] = useState<{ id: string; name: string } | null>(null);
 
+  // The live board docks beside the map and changes its width: tell Leaflet.
+  useEffect(() => {
+    const id = requestAnimationFrame(() => mapRef.current?.invalidateSize());
+    return () => cancelAnimationFrame(id);
+  }, [liveActive]);
+
   // Bring the job's area into view once per job (new, resumed or opened from
-  // Jobs), leaving room for the config panel (left) and live panel (right).
+  // Jobs). The panels are docked beside the map, so only a small margin.
   const fittedFor = useRef<string | null>(null);
   useEffect(() => {
     const map = mapRef.current;
@@ -82,7 +90,7 @@ export function MapView(_props: MapViewProps) {
         [minLat, minLon],
         [maxLat, maxLon],
       ],
-      { paddingTopLeft: [360, 70], paddingBottomRight: [390, 30], maxZoom: 16 }
+      { padding: [48, 48], maxZoom: 16 }
     );
     fittedFor.current = live.jobId;
   }, [live.jobId, live.tiles]);
@@ -177,88 +185,83 @@ export function MapView(_props: MapViewProps) {
   }, [form, startScrape]);
 
   return (
-    <div className="relative h-full w-full">
-      <MapContainer
-        center={[lat, lon]}
-        zoom={13}
-        zoomControl={false}
-        attributionControl={false}
-        className="h-full w-full"
-      >
-        <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" maxZoom={19} />
-        <MapInstance mapRef={mapRef} />
-        <ClickHandler onClick={(a, b) => setCenter(a, b)} />
-        <Marker position={[lat, lon]} draggable eventHandlers={{ dragend: handleMarkerDrag }} />
-        <Circle
+    <div className="flex h-full w-full">
+      {/* Route column: the scan's settings, docked */}
+      <ScrapeConfigPanel
+        form={form}
+        onChange={patch}
+        onSubmit={handleStart}
+        starting={startScrape.isPending}
+        running={live.status === "running" || live.status === "pending"}
+      />
+
+      {/* The map */}
+      <div className="relative min-w-0 flex-1">
+        <MapContainer
           center={[lat, lon]}
-          radius={form.radius}
-          pathOptions={{
-            color: "#3b82f6",
-            fillColor: "#3b82f6",
-            fillOpacity: 0.08,
-            weight: 1.5,
-            dashArray: "4 4",
-          }}
-        />
-        <GridOverlay
-          lat={lat}
-          lon={lon}
-          radius={form.radius}
-          zoom={form.zoom}
-          visible={showGrid && !liveActive}
-        />
-        {liveActive && <LiveTilesLayer />}
-        {liveActive && <LiveLeadsLayer />}
-      </MapContainer>
+          zoom={13}
+          zoomControl={false}
+          attributionControl={false}
+          className="h-full w-full"
+        >
+          <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" maxZoom={19} />
+          <MapInstance mapRef={mapRef} />
+          <ClickHandler onClick={(a, b) => setCenter(a, b)} />
+          <Marker position={[lat, lon]} draggable eventHandlers={{ dragend: handleMarkerDrag }} />
+          <Circle
+            center={[lat, lon]}
+            radius={form.radius}
+            pathOptions={{
+              color: palette.ink,
+              fillColor: palette.cobalt,
+              fillOpacity: 0.05,
+              weight: 2,
+              dashArray: "6 4",
+            }}
+          />
+          <GridOverlay
+            lat={lat}
+            lon={lon}
+            radius={form.radius}
+            zoom={form.zoom}
+            visible={showGrid && !liveActive}
+          />
+          {liveActive && <LiveTilesLayer />}
+          {liveActive && <LiveLeadsLayer />}
+        </MapContainer>
 
-      {/* Location search — floating top center */}
-      <div className="absolute left-1/2 top-4 z-[500] w-80 -translate-x-1/2">
-        <LocationSearch onSelect={handleLocationSelect} />
-      </div>
-
-      {/* Grid toggle — floating top right */}
-      {!liveActive && (
-        <div className="absolute right-4 top-4 z-[500] flex items-center gap-2">
-          <button
-            onClick={() => setShowGrid((v) => !v)}
-            className={cn(
-              "flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium shadow-md backdrop-blur-sm transition-colors",
-              showGrid
-                ? "border-green-500/40 bg-green-500/15 text-green-700 dark:text-green-400"
-                : "border-border bg-card/90 text-muted-foreground hover:bg-muted"
-            )}
-          >
-            <Grid className="h-3.5 w-3.5" />
-            Grid {showGrid ? "On" : "Off"}
-          </button>
-          {showGrid && (
-            <span className="rounded-md bg-card/90 px-2 py-1 text-[11px] font-medium tabular-nums text-muted-foreground shadow-sm backdrop-blur-sm">
-              {gridCellCount} cells
-            </span>
+        {/* Place search and the tile preview toggle, on the map */}
+        <div className="pointer-events-none absolute inset-x-4 top-4 z-[500] flex items-start justify-between gap-3">
+          <div className="pointer-events-auto w-80">
+            <LocationSearch onSelect={handleLocationSelect} />
+          </div>
+          {!liveActive && (
+            <button
+              type="button"
+              onClick={() => setShowGrid((v) => !v)}
+              aria-pressed={showGrid}
+              className={cn(
+                "pointer-events-auto flex h-9 cursor-pointer items-center gap-2 border-2 border-foreground px-3 text-xs font-medium shadow-[var(--shadow-card)] transition-colors duration-[var(--dur-micro)]",
+                showGrid
+                  ? "bg-foreground text-background"
+                  : "bg-card text-foreground hover:bg-muted"
+              )}
+            >
+              <Grid className="h-3.5 w-3.5" />
+              {showGrid ? `${gridCellCount.toLocaleString()} tiles shown` : "Show tiles"}
+            </button>
           )}
         </div>
-      )}
-
-      {/* Live scan panel — floating right */}
-      {liveActive && (
-        <div className="absolute bottom-4 right-4 top-16 z-[500] flex">
-          <LiveScanPanel
-            onViewResults={(id, name) => setResultsFor({ id, name })}
-            onExport={(id) => exportJob.mutate(id)}
-          />
-        </div>
-      )}
-
-      {/* Scrape config — floating left */}
-      <div className="absolute bottom-4 left-4 top-16 z-[500] flex">
-        <ScrapeConfigPanel
-          form={form}
-          onChange={patch}
-          onSubmit={handleStart}
-          starting={startScrape.isPending}
-          running={live.status === "running" || live.status === "pending"}
-        />
       </div>
+
+      {/* The live board, docked */}
+      {liveActive && (
+        <LiveScanPanel
+          onViewResults={(id, name) => setResultsFor({ id, name })}
+          onExport={(id) => exportJob.mutate(id)}
+        />
+      )}
+
       <ResultsDialog
         jobId={resultsFor?.id ?? null}
         jobName={resultsFor?.name ?? ""}

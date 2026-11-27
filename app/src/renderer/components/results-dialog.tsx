@@ -85,7 +85,7 @@ export function ResultsDialog({ jobId, jobName, onClose }: ResultsDialogProps) {
       }}
     >
       <DialogContent className="flex max-h-[88vh] max-w-6xl flex-col gap-0 overflow-hidden p-0">
-        <DialogHeader className="flex-row items-center justify-between gap-3 border-b px-5 py-4">
+        <DialogHeader className="flex-row items-center justify-between gap-3 border-b pl-5 pr-14 py-4">
           <div className="flex items-center gap-3">
             <DialogTitle className="text-base">{jobName || "Scraped Results"}</DialogTitle>
             {data && <Badge variant="secondary">{data.total} leads</Badge>}
@@ -98,7 +98,11 @@ export function ResultsDialog({ jobId, jobName, onClose }: ResultsDialogProps) {
               onClick={() => exportJob.mutate(jobId)}
               disabled={exportJob.isPending}
             >
-              {exportJob.isPending ? <Loader2 className="animate-spin" /> : <Download />}
+              {exportJob.isPending ? (
+                <Loader2 className="motion-safe:animate-spin" />
+              ) : (
+                <Download />
+              )}
               Export CSV
             </Button>
           )}
@@ -158,7 +162,7 @@ export function ResultsDialog({ jobId, jobName, onClose }: ResultsDialogProps) {
         <div className="flex-1 overflow-auto px-5 py-3">
           {isLoading && (
             <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">
-              <Loader2 className="mr-2 animate-spin" />
+              <Loader2 className="mr-2 motion-safe:animate-spin" />
               Loading results…
             </div>
           )}

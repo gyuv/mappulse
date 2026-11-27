@@ -1,15 +1,6 @@
-import {
-  AlertTriangle,
-  CheckCircle2,
-  ClipboardList,
-  Loader2,
-  MapPin,
-  PauseCircle,
-  PlayCircle,
-} from "lucide-react";
+import { AlertTriangle, ChevronRight, Loader2, MapPin } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { useJobs } from "@/hooks/use-jobs";
 import { openJob } from "@/lib/live-scan";
 import { RESUMABLE, StatusBadge } from "@/views/jobs-view";
@@ -17,29 +8,13 @@ import { api } from "@/lib/wails";
 import type { View } from "@/lib/navigation";
 import { relativeTime } from "@/lib/utils";
 
-function StatCard({
-  label,
-  value,
-  icon,
-  accent,
-}: {
-  label: string;
-  value: number;
-  icon: React.ReactNode;
-  accent: string;
-}) {
+/** One figure on the board: the number, then what it counts. */
+function Figure({ label, value }: { label: string; value: number }) {
   return (
-    <Card>
-      <CardContent className="flex items-center gap-3 p-4">
-        <div className={`flex h-9 w-9 items-center justify-center rounded-lg ${accent}`}>
-          {icon}
-        </div>
-        <div>
-          <p className="text-xl font-bold leading-none tabular-nums">{value}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{label}</p>
-        </div>
-      </CardContent>
-    </Card>
+    <div className="border-l-2 border-board-rule px-5 py-4 first:border-l-0">
+      <dd className="text-4xl font-extrabold leading-none tracking-tight text-amber">{value}</dd>
+      <dt className="mt-2 text-xs font-medium text-board-muted">{label}</dt>
+    </div>
   );
 }
 
@@ -62,24 +37,19 @@ export function DashboardView({ onNavigate }: { onNavigate: (view: View) => void
 
   return (
     <div className="h-full overflow-auto">
-      <div className="mx-auto max-w-4xl px-6 py-6">
-        {/* Greeting */}
-        <div className="mb-6 flex items-end justify-between">
-          <div>
-            <h1 className="text-xl font-bold tracking-tight">Dashboard</h1>
-            <p className="mt-0.5 text-sm text-muted-foreground">Welcome back</p>
-          </div>
+      <div className="mx-auto max-w-4xl px-6 py-8">
+        <div className="mb-6 flex items-end justify-between gap-4">
+          <h1 className="text-2xl">Dashboard</h1>
           <Button onClick={() => onNavigate("map")}>
             <MapPin />
             New Scrape
           </Button>
         </div>
 
-        {/* Playwright warning */}
         {playwrightMissing && (
-          <div className="mb-5 flex items-center gap-3 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
-            <p className="flex-1 text-xs text-foreground/80">
+          <div className="mb-6 flex items-center gap-3 border-2 border-foreground bg-amber px-4 py-3 text-foreground">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <p className="flex-1 text-sm">
               No browser found. Install Google Chrome (recommended), or the built-in browser from
               Settings.
             </p>
@@ -89,78 +59,63 @@ export function DashboardView({ onNavigate }: { onNavigate: (view: View) => void
           </div>
         )}
 
-        {/* Stats */}
-        <div className="mb-6 grid grid-cols-4 gap-4">
-          <StatCard
-            label="Total Jobs"
-            value={total}
-            icon={<ClipboardList className="h-4.5 w-4.5" />}
-            accent="bg-muted text-foreground"
-          />
-          <StatCard
-            label="Completed"
-            value={completed}
-            icon={<CheckCircle2 className="h-4.5 w-4.5" />}
-            accent="bg-success/15 text-success"
-          />
-          <StatCard
-            label="Running"
-            value={running}
-            icon={<PlayCircle className="h-4.5 w-4.5" />}
-            accent="bg-warning/15 text-warning"
-          />
-          <StatCard
-            label="Resumable"
-            value={resumable}
-            icon={<PauseCircle className="h-4.5 w-4.5" />}
-            accent="bg-sky-500/15 text-sky-600 dark:text-sky-400"
-          />
-        </div>
+        {/* The board: four figures */}
+        <dl className="mb-8 grid grid-cols-4 border-2 border-foreground bg-board">
+          <Figure label="Jobs" value={total} />
+          <Figure label="Completed" value={completed} />
+          <Figure label="Running" value={running} />
+          <Figure label="Resumable" value={resumable} />
+        </dl>
 
-        {/* Recent jobs */}
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-semibold">Recent Jobs</h2>
-          <Button variant="ghost" size="sm" onClick={() => onNavigate("jobs")} className="text-xs">
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="text-base">Recent jobs</h2>
+          <Button variant="link" size="sm" onClick={() => onNavigate("jobs")} className="px-0">
             View all
           </Button>
         </div>
 
         {isLoading ? (
           <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">
-            <Loader2 className="mr-2 animate-spin" />
-            Loading…
+            <Loader2 className="mr-2 motion-safe:animate-spin" />
+            Loading jobs
           </div>
         ) : recent.length === 0 ? (
-          <Card className="border-dashed">
-            <CardContent className="flex flex-col items-center justify-center py-10 text-center">
-              <MapPin className="mb-2 h-6 w-6 text-muted-foreground" />
-              <p className="text-sm font-medium">No scrapes yet</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Pick a location on the map and start extracting data.
-              </p>
-            </CardContent>
-          </Card>
+          <div className="flex flex-col items-start gap-3 border-2 border-dashed border-foreground px-5 py-8">
+            <p className="text-sm font-extrabold">No scrapes yet</p>
+            <p className="text-sm text-muted-foreground">
+              Pick a location on the map and start extracting data.
+            </p>
+            <Button variant="outline" size="sm" onClick={() => onNavigate("map")}>
+              <MapPin />
+              Open the map
+            </Button>
+          </div>
         ) : (
-          <Card>
-            <CardContent className="divide-y p-0">
-              {recent.map((job) => (
+          <ul className="border-t-2 border-foreground">
+            {recent.map((job) => (
+              <li key={job.id} className="border-b border-border">
                 <button
-                  key={job.id}
-                  className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-muted/50"
+                  type="button"
+                  className="group flex w-full cursor-pointer items-center gap-4 px-1 py-3 text-left transition-colors duration-[var(--dur-micro)] hover:bg-muted"
                   title="Show on map"
                   onClick={() => {
                     void openJob(job).then(() => onNavigate("map"));
                   }}
                 >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{job.name || "Untitled"}</p>
-                    <p className="text-xs text-muted-foreground">{relativeTime(job.date)}</p>
-                  </div>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-extrabold">
+                      {job.name || "Untitled"}
+                    </span>
+                    <span className="block text-xs text-muted-foreground">
+                      {relativeTime(job.date)}
+                    </span>
+                  </span>
                   <StatusBadge status={job.status} />
+                  <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform duration-[var(--dur-micro)] group-hover:translate-x-0.5" />
                 </button>
-              ))}
-            </CardContent>
-          </Card>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
     </div>

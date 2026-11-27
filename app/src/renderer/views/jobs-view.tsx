@@ -33,15 +33,16 @@ import { relativeTime, truncate } from "@/lib/utils";
 export const RESUMABLE = new Set(["paused", "interrupted", "failed", "cancelled"]);
 
 export function StatusBadge({ status }: { status: string }) {
+  // Live is cobalt, needs-attention is amber under ink, done is an ink plate.
   const variant =
     status === "completed"
       ? "success"
       : status === "running" || status === "pending"
-        ? "warning"
+        ? "default"
         : status === "failed" || status === "error"
           ? "destructive"
           : status === "paused" || status === "interrupted"
-            ? "secondary"
+            ? "warning"
             : "outline";
   return <Badge variant={variant}>{status}</Badge>;
 }
@@ -72,7 +73,7 @@ function JobReason({ job }: { job: Job }) {
       title={job.data?.error || (reason ? REASON_LABEL[reason] : "") || ""}
     >
       {reason ? (REASON_LABEL[reason] ?? reason) : ""}
-      {countdown ? ` · auto-resume in ${countdown}` : ""}
+      {countdown ? `, resumes in ${countdown}` : ""}
     </span>
   );
 }
@@ -133,13 +134,13 @@ export function JobsView({ onNavigate }: { onNavigate: (view: View) => void }) {
         <div>
           <h1 className="text-lg font-semibold tracking-tight">Jobs</h1>
           <p className="text-xs text-muted-foreground">
-            {jobs?.length ?? 0} scrape job{(jobs?.length ?? 0) === 1 ? "" : "s"} · paused and
+            {jobs?.length ?? 0} scrape job{(jobs?.length ?? 0) === 1 ? "" : "s"}. Paused and
             interrupted jobs resume from where they stopped
           </p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching}>
-            {isFetching ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+            {isFetching ? <Loader2 className="motion-safe:animate-spin" /> : <RefreshCw />}
             Refresh
           </Button>
           <Button size="sm" onClick={() => onNavigate("map")}>
@@ -152,12 +153,12 @@ export function JobsView({ onNavigate }: { onNavigate: (view: View) => void }) {
       <div className="flex-1 overflow-auto px-6 py-5">
         {isLoading ? (
           <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">
-            <Loader2 className="mr-2 animate-spin" />
+            <Loader2 className="mr-2 motion-safe:animate-spin" />
             Loading jobs…
           </div>
         ) : !jobs || jobs.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center text-center">
-            <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-muted">
+            <div className="mb-3 flex h-14 w-14 items-center justify-center border-2 border-foreground">
               <Search className="h-6 w-6 text-muted-foreground" />
             </div>
             <p className="text-sm font-medium">No jobs yet</p>
@@ -168,7 +169,7 @@ export function JobsView({ onNavigate }: { onNavigate: (view: View) => void }) {
             </Button>
           </div>
         ) : (
-          <div className="rounded-lg border">
+          <div className="border-2 border-foreground">
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
@@ -212,17 +213,17 @@ export function JobsView({ onNavigate }: { onNavigate: (view: View) => void }) {
                       <TableCell className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
                         {s ? (
                           <>
-                            <span className="text-foreground">{s.places}</span> leads ·{" "}
-                            {s.withEmail} ✉
+                            <span className="text-foreground">{s.places}</span> leads, {s.withEmail}{" "}
+                            ✉
                             {s.tilesTotal > 0 && (
                               <div className="text-[10px]">
                                 {s.tilesDone}/{s.tilesTotal} tiles
-                                {s.tilesFailed ? ` · ${s.tilesFailed} failed` : ""}
+                                {s.tilesFailed ? `, ${s.tilesFailed} failed` : ""}
                               </div>
                             )}
                           </>
                         ) : (
-                          "—"
+                          "n/a"
                         )}
                       </TableCell>
                       <TableCell className="max-w-[200px] text-muted-foreground">
@@ -243,7 +244,7 @@ export function JobsView({ onNavigate }: { onNavigate: (view: View) => void }) {
                               title="Continue from the last checkpoint"
                             >
                               {resuming === job.id ? (
-                                <Loader2 className="h-3 w-3 animate-spin" />
+                                <Loader2 className="h-3 w-3 motion-safe:animate-spin" />
                               ) : (
                                 <Play className="h-3 w-3" />
                               )}

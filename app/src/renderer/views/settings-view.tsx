@@ -57,7 +57,7 @@ export function SettingsView() {
         case "downloaded":
           setUpdateState("downloaded");
           setUpdateVersion(s.version || "");
-          toast.success(`Update v${s.version} downloaded — click Install to apply`);
+          toast.success(`Update v${s.version} downloaded. Click install to apply it`);
           break;
         case "error":
           setUpdateState("error");
@@ -131,15 +131,16 @@ export function SettingsView() {
                   <button
                     key={t}
                     onClick={() => setTheme(t)}
+                    aria-pressed={theme === t}
                     className={cn(
-                      "flex items-center gap-2.5 rounded-lg border px-4 py-3 text-sm font-medium transition-colors cursor-pointer",
+                      "flex items-center gap-2.5 border-2 px-4 py-3 text-sm font-medium transition-colors duration-[var(--dur-micro)] cursor-pointer",
                       theme === t
-                        ? "border-primary bg-accent text-accent-foreground"
-                        : "border-border text-muted-foreground hover:bg-muted/50"
+                        ? "border-foreground bg-foreground text-background"
+                        : "border-foreground text-foreground hover:bg-muted"
                     )}
                   >
                     {t === "light" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-                    <span className="capitalize">{t}</span>
+                    <span>{t === "light" ? "Platform (light)" : "Night (dark)"}</span>
                     {theme === t && <Check className="ml-auto h-4 w-4" />}
                   </button>
                 ))}
@@ -159,27 +160,27 @@ export function SettingsView() {
               <div className="flex items-center gap-2 text-sm">
                 {appInfo.browser === "system-chrome" ? (
                   <>
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-success/15">
-                      <Check className="h-3.5 w-3.5 text-success" />
+                    <span className="flex h-6 w-6 items-center justify-center bg-foreground text-background">
+                      <Check className="h-3.5 w-3.5" />
                     </span>
-                    <span>Google Chrome detected — used automatically (recommended)</span>
+                    <span>Google Chrome found and used automatically (recommended)</span>
                   </>
                 ) : pwInstalled === null ? (
                   <span className="text-muted-foreground">Checking…</span>
                 ) : pwInstalled ? (
                   <span className="text-warning">
-                    Using the built-in browser. Install Google Chrome for fewer blocks — Google can
+                    Using the built-in browser. Install Google Chrome for fewer blocks: Google can
                     recognise the built-in one as automated.
                   </span>
                 ) : (
                   <span className="text-warning">
-                    No browser found — install Google Chrome, or the built-in one.
+                    No browser found. Install Google Chrome, or the built-in one.
                   </span>
                 )}
               </div>
               {appInfo.browser !== "system-chrome" && !pwInstalled && (
                 <Button size="sm" onClick={() => void installPlaywright()} disabled={pwInstalling}>
-                  {pwInstalling ? <Loader2 className="animate-spin" /> : <Download />}
+                  {pwInstalling ? <Loader2 className="motion-safe:animate-spin" /> : <Download />}
                   {pwInstalling ? "Installing…" : "Install built-in"}
                 </Button>
               )}
@@ -196,11 +197,11 @@ export function SettingsView() {
             </CardHeader>
             <CardContent>
               <ul className="list-disc space-y-1.5 pl-4 text-xs text-muted-foreground">
-                <li>Start small: one keyword and a 1–3 km radius, and watch the tile map.</li>
+                <li>Start small: one keyword and a 1 to 3 km radius, and watch the tile map.</li>
                 <li>
-                  Red (429) or purple (CAPTCHA) tiles mean Google is pushing back. The job pauses
-                  itself and resumes automatically after a cool-down (20–60 min) — retrying sooner
-                  makes the block last longer.
+                  Amber tiles mean Google is pushing back (a 429 or a CAPTCHA). The job pauses
+                  itself and resumes automatically after a cool-down of 20 to 60 minutes; retrying
+                  sooner makes the block last longer.
                 </li>
                 <li>
                   Home or office internet works best; a VPN is worse; cloud servers get blocked
@@ -212,7 +213,7 @@ export function SettingsView() {
                   which saves proxy bandwidth.
                 </li>
                 <li>
-                  Keep Google Chrome installed — it is much harder to tell apart from a person.
+                  Keep Google Chrome installed: it is much harder to tell apart from a person.
                 </li>
                 <li>
                   Pausing, quitting or a crash never loses work: Resume continues from the last
@@ -243,7 +244,8 @@ export function SettingsView() {
             <CardHeader className="pb-3">
               <CardTitle className="text-sm">Software Updates</CardTitle>
               <CardDescription className="text-xs">
-                v{appInfo.version ?? "…"} — check for new versions or install a downloaded update.
+                Version {appInfo.version ?? "…"}. Check for new versions or install a downloaded
+                update.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -255,7 +257,7 @@ export function SettingsView() {
                   disabled={updateState === "checking" || updateState === "downloading"}
                 >
                   {updateState === "checking" ? (
-                    <Loader2 className="animate-spin" />
+                    <Loader2 className="motion-safe:animate-spin" />
                   ) : (
                     <RefreshCw />
                   )}
@@ -275,7 +277,7 @@ export function SettingsView() {
               )}
               {updateState === "available" && (
                 <p className="text-xs text-success">
-                  Update v{updateVersion} available — downloading automatically…
+                  Update v{updateVersion} available, downloading automatically
                 </p>
               )}
               {updateState === "error" && <p className="text-xs text-destructive">{updateError}</p>}
@@ -287,7 +289,8 @@ export function SettingsView() {
             <CardHeader className="pb-3">
               <CardTitle className="text-sm">Scraper Health</CardTitle>
               <CardDescription className="text-xs">
-                Selector hit/miss rates — a high miss rate means Google changed its markup.
+                How often each page selector still matches. A high miss rate means Google changed
+                its markup.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -295,7 +298,7 @@ export function SettingsView() {
                 <p className="text-xs text-muted-foreground">No telemetry available.</p>
               ) : selectorHealth.length === 0 ? (
                 <p className="text-xs text-muted-foreground">
-                  No data yet — run a scrape and check back.
+                  No data yet. Run a scan and check back.
                 </p>
               ) : (
                 <div className="space-y-1.5">
@@ -306,7 +309,7 @@ export function SettingsView() {
                         key={s.selector}
                         className="flex items-center justify-between gap-3 text-xs"
                       >
-                        <code className="truncate rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">
+                        <code className="truncate bg-muted px-1.5 py-0.5 text-xs">
                           {s.selector}
                         </code>
                         <span
@@ -319,7 +322,7 @@ export function SettingsView() {
                                 : "text-muted-foreground"
                           )}
                         >
-                          {pct}% miss · {s.hits + s.misses} seen
+                          {pct}% missed of {s.hits + s.misses}
                         </span>
                       </div>
                     );
@@ -330,7 +333,7 @@ export function SettingsView() {
           </Card>
 
           <p className="pb-2 text-center text-xs text-muted-foreground">
-            MapReach · v{appInfo.version ?? ""}
+            Google Maps Leads Scraper {appInfo.version ?? ""}
           </p>
         </div>
       </div>

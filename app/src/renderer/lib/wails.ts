@@ -45,7 +45,7 @@ function callApi<T>(fn: (api: ApiInterface) => Promise<T>): Promise<T> {
     return Promise.reject(
       new Error(
         "Electron preload bridge not found (window.api is undefined). " +
-          "This app must run inside the Electron shell — start it with `npm run dev`."
+          "This app must run inside the Electron shell. Start it with `npm run dev`."
       )
     );
   }
