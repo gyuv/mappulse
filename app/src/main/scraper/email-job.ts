@@ -80,7 +80,10 @@ function extractMailtoLinks(html: string): string[] {
       const href = $(el).attr("href");
       if (!href) return;
 
-      const value = href.replace(/^mailto:/i, "").split("?")[0]!.trim();
+      const value = href
+        .replace(/^mailto:/i, "")
+        .split("?")[0]!
+        .trim();
       const email = validateEmail(value);
       if (email && !seen.has(email.toLowerCase())) {
         seen.add(email.toLowerCase());

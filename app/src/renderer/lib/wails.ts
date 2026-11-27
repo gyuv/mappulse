@@ -89,10 +89,7 @@ export type WailsEvent = ApiEvent;
  * Subscribe to an Electron IPC event. Returns an unsubscribe function.
  * No-ops if the preload bridge is unavailable (e.g. HMR-only browser tab).
  */
-export function onEvent(
-  event: WailsEvent,
-  callback: (...data: unknown[]) => void
-): () => void {
+export function onEvent(event: WailsEvent, callback: (...data: unknown[]) => void): () => void {
   const electronApi = window.api;
   if (!electronApi || typeof electronApi.onEvent !== "function") {
     return () => {};

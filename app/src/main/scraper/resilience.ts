@@ -36,13 +36,13 @@ export async function detectBlock(page: Page): Promise<BlockKind> {
     if (detectBlockFromUrl(page.url()) === "captcha") return "captcha";
 
     // reCAPTCHA iframe or visible challenge text
-    const captchaFrame = page.frames().some((f) =>
-      f.url().toLowerCase().includes("recaptcha")
-    );
+    const captchaFrame = page.frames().some((f) => f.url().toLowerCase().includes("recaptcha"));
     if (captchaFrame) return "captcha";
 
     const hasCaptchaText = await page
-      .locator("text=/unusual traffic|please show you.re not a robot|enable javascript and cookies/i")
+      .locator(
+        "text=/unusual traffic|please show you.re not a robot|enable javascript and cookies/i"
+      )
       .first()
       .isVisible({ timeout: 500 })
       .catch(() => false);

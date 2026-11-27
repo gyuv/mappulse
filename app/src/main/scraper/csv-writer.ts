@@ -33,7 +33,13 @@ function withFileLock<T>(filePath: string, fn: () => Promise<T>): Promise<T> {
   // write must not poison subsequent ones, so we branch on both outcomes.
   const run = prev.then(fn, fn);
   // Keep the chain alive but swallow errors in the stored tail.
-  locks.set(filePath, run.then(() => undefined, () => undefined));
+  locks.set(
+    filePath,
+    run.then(
+      () => undefined,
+      () => undefined
+    )
+  );
   return run;
 }
 

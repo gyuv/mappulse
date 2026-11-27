@@ -11,22 +11,39 @@ try {
 }
 
 function entry(id: string, extra: Partial<Entry> = {}): Entry {
-  return { ...emptyEntry(), dataId: `0x1:0x${id}`, title: `Place ${id}`, latitude: 25, longitude: 55, ...extra };
+  return {
+    ...emptyEntry(),
+    dataId: `0x1:0x${id}`,
+    title: `Place ${id}`,
+    latitude: 25,
+    longitude: 55,
+    ...extra,
+  };
 }
 
 describe.skipIf(!nativeAvailable)("ScanStore", () => {
   it("saves a plan with queued base tiles and replaces it on replan", () => {
     const s = new ScanStore(":memory:");
-    s.savePlan("j", { keyword: "k", gridZoom: 16, cellSizeKm: 1, zoomBump: 0, state: "base" }, [{ lat: 1, lon: 2 }, { lat: 3, lon: 4 }]);
-    expect(s.tiles("j", "k").map((t) => [t.tile, t.status])).toEqual([[1, "queued"], [2, "queued"]]);
-    s.savePlan("j", { keyword: "k", gridZoom: 17, cellSizeKm: 0.5, zoomBump: 1, state: "base" }, [{ lat: 1, lon: 2 }]);
+    s.savePlan("j", { keyword: "k", gridZoom: 16, cellSizeKm: 1, zoomBump: 0, state: "base" }, [
+      { lat: 1, lon: 2 },
+      { lat: 3, lon: 4 },
+    ]);
+    expect(s.tiles("j", "k").map((t) => [t.tile, t.status])).toEqual([
+      [1, "queued"],
+      [2, "queued"],
+    ]);
+    s.savePlan("j", { keyword: "k", gridZoom: 17, cellSizeKm: 0.5, zoomBump: 1, state: "base" }, [
+      { lat: 1, lon: 2 },
+    ]);
     expect(s.tiles("j", "k")).toHaveLength(1);
     expect(s.getPlan("j", "k")).toMatchObject({ gridZoom: 17, zoomBump: 1 });
   });
 
   it("records tile outcomes, accumulates attempts and requeues interrupted tiles", () => {
     const s = new ScanStore(":memory:");
-    s.savePlan("j", { keyword: "k", gridZoom: 16, cellSizeKm: 1, zoomBump: 0, state: "base" }, [{ lat: 1, lon: 2 }]);
+    s.savePlan("j", { keyword: "k", gridZoom: 16, cellSizeKm: 1, zoomBump: 0, state: "base" }, [
+      { lat: 1, lon: 2 },
+    ]);
     const base = s.tiles("j", "k")[0]!;
     s.upsertTile("j", { ...base, status: "scanning", attempts: 0 });
     s.requeueInterruptedTiles("j");

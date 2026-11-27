@@ -37,7 +37,12 @@ export function AppSidebar({ active, onNavigate }: AppSidebarProps) {
       )}
     >
       {/* Logo / brand */}
-      <div className={cn("mac-drag-region flex items-center gap-2.5 px-3 py-4", collapsed && "justify-center px-0")}>
+      <div
+        className={cn(
+          "mac-drag-region flex items-center gap-2.5 px-3 py-4",
+          collapsed && "justify-center px-0"
+        )}
+      >
         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
           <Zap className="h-4.5 w-4.5" />
         </div>
@@ -88,7 +93,11 @@ export function AppSidebar({ active, onNavigate }: AppSidebarProps) {
             className="h-7 w-7 text-muted-foreground"
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
-            {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+            {collapsed ? (
+              <PanelLeftOpen className="h-4 w-4" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" />
+            )}
           </Button>
         </div>
       </div>

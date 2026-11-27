@@ -33,7 +33,9 @@ export async function fetchReviewsWithFallback(
   try {
     const pages = await fetchReviewsRpc(page, mapUrl, reviewCount);
     if (pages.length > 0) return { rpcPages: pages, domReviews: [] };
-  } catch { /* fall through to DOM */ }
+  } catch {
+    /* fall through to DOM */
+  }
 
   // DOM fallback
   try {
@@ -42,15 +44,16 @@ export async function fetchReviewsWithFallback(
       domReviews = domReviews.filter((r) => reviewWithinWindow(r, dateFilter));
     }
     if (domReviews.length > 0) return { rpcPages: [], domReviews };
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
 
   return { rpcPages: [], domReviews: [] };
 }
 
 // ─── Date filtering ─────────────────────────────────────────────────────────────
 
-const RELATIVE_DATE_RE =
-  /^(?:a|an|\d+)\s+(second|minute|hour|day|week|month|year)s?\s+ago$/;
+const RELATIVE_DATE_RE = /^(?:a|an|\d+)\s+(second|minute|hour|day|week|month|year)s?\s+ago$/;
 
 const UNIT_MS: Record<string, number> = {
   second: 1_000,
@@ -58,7 +61,7 @@ const UNIT_MS: Record<string, number> = {
   hour: 3_600_000,
   day: 86_400_000,
   week: 604_800_000,
-  month: 2_629_800_000,  // ~30.44 days
+  month: 2_629_800_000, // ~30.44 days
   year: 31_557_600_000, // ~365.25 days
 };
 
@@ -128,7 +131,11 @@ function endOfDay(iso: string): Date {
 
 // ─── RPC-based extraction ─────────────────────────────────────────────────────
 
-async function fetchReviewsRpc(page: Page, mapUrl: string, _reviewCount: number): Promise<string[]> {
+async function fetchReviewsRpc(
+  page: Page,
+  mapUrl: string,
+  _reviewCount: number
+): Promise<string[]> {
   const placeId = extractPlaceId(mapUrl);
   if (!placeId) return [];
 
@@ -175,7 +182,12 @@ function extractPlaceId(mapUrl: string): string {
   return "";
 }
 
-function buildReviewUrl(placeId: string, pageToken: string, pageSize: number, requestId: string): string {
+function buildReviewUrl(
+  placeId: string,
+  pageToken: string,
+  pageSize: number,
+  requestId: string
+): string {
   const encodedPlaceId = encodeURIComponent(placeId);
   const encodedToken = encodeURIComponent(pageToken);
 
@@ -200,7 +212,9 @@ function extractNextPageToken(data: string): string {
     if (Array.isArray(result) && result.length >= 2 && typeof result[1] === "string") {
       return result[1];
     }
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   return "";
 }
 
@@ -217,7 +231,10 @@ async function extractReviewsFromDom(page: Page): Promise<Review[]> {
     const buttons = document.querySelectorAll('button[jsaction*="review"], button[role="tab"]');
     for (const btn of buttons) {
       const text = (btn.getAttribute("aria-label") || btn.textContent || "").toLowerCase();
-      if (text.includes("review")) { (btn as HTMLElement).click(); return; }
+      if (text.includes("review")) {
+        (btn as HTMLElement).click();
+        return;
+      }
     }
   });
 
@@ -235,7 +252,10 @@ async function extractReviewsFromDom(page: Page): Promise<Review[]> {
 
       for (const sel of selectors) {
         const els = document.querySelectorAll(sel);
-        if (els.length > 0) { elements = Array.from(els); break; }
+        if (els.length > 0) {
+          elements = Array.from(els);
+          break;
+        }
       }
 
       for (const el of elements) {
@@ -262,13 +282,30 @@ async function extractReviewsFromDom(page: Page): Promise<Review[]> {
       const isDup = reviews.some((r) => r.name === d.name && r.description === d.text);
       if (!isDup) {
         reviews.push({
-          name: d.name, profilePicture: "", rating: d.rating,
-          description: d.text, images: [], when: d.when,
-          reviewId: "", source: "dom", ratingScale: 5, ratingFloat: d.rating,
-          authorUrl: "", postedAtUnixMicros: 0, updatedAtUnixMicros: 0,
-          language: "", translatedLang: "", textOriginal: d.text, textTranslated: "",
-          replyText: "", replyTextOriginal: "", replyLanguage: "", replyTranslatedLang: "",
-          replyPostedAtUnixMicros: 0, replyUpdatedAtUnixMicros: 0, publishedAt: null,
+          name: d.name,
+          profilePicture: "",
+          rating: d.rating,
+          description: d.text,
+          images: [],
+          when: d.when,
+          reviewId: "",
+          source: "dom",
+          ratingScale: 5,
+          ratingFloat: d.rating,
+          authorUrl: "",
+          postedAtUnixMicros: 0,
+          updatedAtUnixMicros: 0,
+          language: "",
+          translatedLang: "",
+          textOriginal: d.text,
+          textTranslated: "",
+          replyText: "",
+          replyTextOriginal: "",
+          replyLanguage: "",
+          replyTranslatedLang: "",
+          replyPostedAtUnixMicros: 0,
+          replyUpdatedAtUnixMicros: 0,
+          publishedAt: null,
         });
       }
     }

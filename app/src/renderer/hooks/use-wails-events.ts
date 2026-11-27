@@ -13,7 +13,9 @@ export function useGlobalEvents() {
     const unsubs = [
       onEvent("scrape:error", (msg) => {
         const text =
-          typeof msg === "string" ? msg : (msg as { message?: string } | null)?.message ?? "Scrape error";
+          typeof msg === "string"
+            ? msg
+            : ((msg as { message?: string } | null)?.message ?? "Scrape error");
         toast.error(text);
       }),
       onEvent("playwright:installing", () => {

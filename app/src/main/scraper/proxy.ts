@@ -5,7 +5,6 @@
 import { request } from "patchright";
 import { parseProxy, type ProxyConfig } from "./browser";
 
-
 // ─── Proxy health-checking ───────────────────────────────────────────────────
 
 /** Outcome of checking one proxy, so the UI can say *why* a proxy was dropped. */
@@ -21,7 +20,10 @@ export interface ProxyCheck {
  * successfully reach Google, preserving the original order.
  * Dead proxies are dropped so the scraper does not waste retries on them.
  */
-export async function filterHealthyProxies(proxies: string[], timeoutMs = 12000): Promise<string[]> {
+export async function filterHealthyProxies(
+  proxies: string[],
+  timeoutMs = 12000
+): Promise<string[]> {
   const checks = await checkProxies(proxies, timeoutMs);
   return checks.filter((c) => c.ok).map((c) => c.proxy);
 }

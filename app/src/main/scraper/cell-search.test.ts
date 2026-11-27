@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { BLOCK_OUTCOMES, classifySearchResponse, searchCell, type SearchTransport } from "./cell-search";
-import { boundingBoxFromCenter, cellSizeKmForZoom, clipAndOrderCells, distanceKm, generateCells } from "./grid";
+import {
+  BLOCK_OUTCOMES,
+  classifySearchResponse,
+  searchCell,
+  type SearchTransport,
+} from "./cell-search";
+import {
+  boundingBoxFromCenter,
+  cellSizeKmForZoom,
+  clipAndOrderCells,
+  distanceKm,
+  generateCells,
+} from "./grid";
 import { summarizeTiles, type TileLogRecord } from "./tile-log";
 
 function business(title: string): unknown[] {
@@ -12,7 +23,14 @@ function business(title: string): unknown[] {
   return b;
 }
 function searchBody(titles: string[]): string {
-  const items: unknown[] = [null, ...titles.map((t) => { const a: unknown[] = new Array(15).fill(null); a[14] = business(t); return a; })];
+  const items: unknown[] = [
+    null,
+    ...titles.map((t) => {
+      const a: unknown[] = new Array(15).fill(null);
+      a[14] = business(t);
+      return a;
+    }),
+  ];
   return ")]}'\n" + JSON.stringify([[null, items]]);
 }
 
@@ -33,25 +51,42 @@ describe("classifySearchResponse", () => {
   });
 
   it("detects captcha by redirect URL and by body", () => {
-    expect(classifySearchResponse({ status: 200, body: "", url: "https://www.google.com/sorry/index?x" }).outcome).toBe("captcha");
-    expect(classifySearchResponse({ status: 200, body: "<html>Our systems have detected unusual traffic</html>" }).outcome).toBe("captcha");
+    expect(
+      classifySearchResponse({ status: 200, body: "", url: "https://www.google.com/sorry/index?x" })
+        .outcome
+    ).toBe("captcha");
+    expect(
+      classifySearchResponse({
+        status: 200,
+        body: "<html>Our systems have detected unusual traffic</html>",
+      }).outcome
+    ).toBe("captcha");
   });
 
   it("detects consent walls separately from blocks", () => {
-    const r = classifySearchResponse({ status: 200, body: '<!doctype html><form action="https://consent.google.com/save">' });
+    const r = classifySearchResponse({
+      status: 200,
+      body: '<!doctype html><form action="https://consent.google.com/save">',
+    });
     expect(r.outcome).toBe("consent");
     expect(BLOCK_OUTCOMES.has(r.outcome)).toBe(false);
   });
 
   it("flags other HTML and unparseable payloads", () => {
-    expect(classifySearchResponse({ status: 200, body: "<!DOCTYPE html><p>hi</p>" }).outcome).toBe("html");
-    expect(classifySearchResponse({ status: 200, body: ")]}'\n{not json" }).outcome).toBe("parse_error");
+    expect(classifySearchResponse({ status: 200, body: "<!DOCTYPE html><p>hi</p>" }).outcome).toBe(
+      "html"
+    );
+    expect(classifySearchResponse({ status: 200, body: ")]}'\n{not json" }).outcome).toBe(
+      "parse_error"
+    );
     expect(classifySearchResponse({ status: 404, body: "nope" }).outcome).toBe("http_error");
   });
 });
 
 describe("searchCell retry policy", () => {
-  const transport = (responses: Array<{ status: number; body: string }>): SearchTransport & { calls: number } => {
+  const transport = (
+    responses: Array<{ status: number; body: string }>
+  ): SearchTransport & { calls: number } => {
     const t = {
       kind: "api" as const,
       calls: 0,
@@ -99,7 +134,9 @@ describe("searchCell retry policy", () => {
 
 describe("clipAndOrderCells", () => {
   it("drops bbox corners outside the circle and orders centre-out", () => {
-    const lat = 25.08, lon = 55.14, radius = 3000;
+    const lat = 25.08,
+      lon = 55.14,
+      radius = 3000;
     const size = cellSizeKmForZoom(lat, 16);
     const all = generateCells(boundingBoxFromCenter(lat, lon, radius), size);
     const kept = clipAndOrderCells(all, lat, lon, radius, size);
@@ -114,11 +151,25 @@ describe("clipAndOrderCells", () => {
 describe("summarizeTiles", () => {
   it("counts outcomes and finds the first block", () => {
     const rec = (outcome: TileLogRecord["outcome"], bytes: number): TileLogRecord => ({
-      ts: "", jobId: "j", keyword: "k", tile: 0, phase: "base", depth: 0, lat: 0, lon: 0, zoom: 16,
-      transport: "api", outcome, results: 0, newResults: 0,
+      ts: "",
+      jobId: "j",
+      keyword: "k",
+      tile: 0,
+      phase: "base",
+      depth: 0,
+      lat: 0,
+      lon: 0,
+      zoom: 16,
+      transport: "api",
+      outcome,
+      results: 0,
+      newResults: 0,
       attempts: [{ attempt: 1, outcome, status: 200, bytes, latencyMs: 100, results: 0 }],
     });
-    const s = summarizeTiles([rec("ok", 10), rec("empty", 5), rec("rate_limited", 1)], BLOCK_OUTCOMES);
+    const s = summarizeTiles(
+      [rec("ok", 10), rec("empty", 5), rec("rate_limited", 1)],
+      BLOCK_OUTCOMES
+    );
     expect(s.byOutcome).toEqual({ ok: 1, empty: 1, rate_limited: 1 });
     expect(s.firstBlockAtTile).toBe(3);
     expect(s.bytes).toBe(16);
@@ -159,8 +210,28 @@ describe("densityReplan", () => {
 
   it("stops at the bump limit and at max zoom", async () => {
     const { densityReplan, planBaseTiles, DENSITY_PROBE_TILES } = await import("./grid");
-    expect(densityReplan(planBaseTiles(25.2, 55.27, 2000, 15), 25.2, 55.27, 2000, 15, 2, DENSITY_PROBE_TILES)).toBeNull();
-    expect(densityReplan(planBaseTiles(25.2, 55.27, 2000, 17), 25.2, 55.27, 2000, 17, 0, DENSITY_PROBE_TILES)).toBeNull();
+    expect(
+      densityReplan(
+        planBaseTiles(25.2, 55.27, 2000, 15),
+        25.2,
+        55.27,
+        2000,
+        15,
+        2,
+        DENSITY_PROBE_TILES
+      )
+    ).toBeNull();
+    expect(
+      densityReplan(
+        planBaseTiles(25.2, 55.27, 2000, 17),
+        25.2,
+        55.27,
+        2000,
+        17,
+        0,
+        DENSITY_PROBE_TILES
+      )
+    ).toBeNull();
   });
 
   it("skips the bump when the cap would keep tiles coarse", async () => {

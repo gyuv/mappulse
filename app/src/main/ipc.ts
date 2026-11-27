@@ -78,20 +78,31 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
     }
     const input = parsed.data;
 
-    const keywords = input.keywords.split("\n").map((k) => k.trim()).filter(Boolean);
+    const keywords = input.keywords
+      .split("\n")
+      .map((k) => k.trim())
+      .filter(Boolean);
     if (keywords.length === 0) throw new Error("At least one keyword is required");
 
     const maxTimeSec = parseDuration(input.max_time);
     if (maxTimeSec < 180) throw new Error("Max time must be at least 3m");
 
-    const proxies = input.proxies.split("\n").map((p) => p.trim()).filter(Boolean);
+    const proxies = input.proxies
+      .split("\n")
+      .map((p) => p.trim())
+      .filter(Boolean);
 
     // The strategy preset only pre-fills the form (renderer side). What the
     // user submits is exactly what runs, so the map preview always matches
     // the real grid. Overriding zoom or scaling the radius here made the
     // preview lie.
     const strategy = isStrategy(input.strategy) ? input.strategy : "standard";
-    const resolved = { zoom: input.zoom, depth: input.depth, radius: input.radius, fastMode: input.fast_mode };
+    const resolved = {
+      zoom: input.zoom,
+      depth: input.depth,
+      radius: input.radius,
+      fastMode: input.fast_mode,
+    };
 
     // Fail fast with a clear, actionable message if the browser is missing,
     // instead of creating a job that is guaranteed to crash on launch.
@@ -158,9 +169,12 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
   ipcMain.handle("scrape:resume", (_e, id: string) => {
     if (!engine) throw new Error("Service not initialized");
     if (!engine.isBrowserReady()) {
-      throw new Error("No usable browser found. Install Google Chrome, or open Settings → Browser and click Install.");
+      throw new Error(
+        "No usable browser found. Install Google Chrome, or open Settings → Browser and click Install."
+      );
     }
-    if (!engine.resume(validId(id))) throw new Error("This job can't be resumed (already running or completed).");
+    if (!engine.resume(validId(id)))
+      throw new Error("This job can't be resumed (already running or completed).");
   });
 
   ipcMain.handle("scrape:summary", (_e, id: string) => {
@@ -184,7 +198,8 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
     if (engine) engine.cancel(id);
     jobStore.delete(id);
     scanStore?.deleteJob(id);
-    for (const f of [`${id}.csv`, `${id}.tiles.jsonl`]) fs.rmSync(path.join(DATA_FOLDER, f), { force: true });
+    for (const f of [`${id}.csv`, `${id}.tiles.jsonl`])
+      fs.rmSync(path.join(DATA_FOLDER, f), { force: true });
     log.info(`Job ${id} deleted`);
   });
 
@@ -225,10 +240,13 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
     for (let offset = 0; ; offset += 1000) {
       const batch = scanStore.places(id, { limit: 1000, offset });
       if (batch.length === 0) break;
-      const chunk = batch.map((e) => entryToCsvRow(e).map(escapeCsvField).join(",")).join("\n") + "\n";
+      const chunk =
+        batch.map((e) => entryToCsvRow(e).map(escapeCsvField).join(",")).join("\n") + "\n";
       if (!out.write(chunk)) await new Promise<void>((r) => out.once("drain", () => r()));
     }
-    await new Promise<void>((resolve, reject) => out.end((err?: Error | null) => (err ? reject(err) : resolve())));
+    await new Promise<void>((resolve, reject) =>
+      out.end((err?: Error | null) => (err ? reject(err) : resolve()))
+    );
     return filePath;
   });
 
@@ -288,4 +306,3 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
     emit(getWindow(), "updater:status", status);
   });
 }
-

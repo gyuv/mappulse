@@ -46,7 +46,13 @@ interface JobRow {
 }
 
 function toRecord(r: JobRow): JobRecord {
-  return { id: r.id, name: r.name, date: r.date, status: r.status, data: JSON.parse(r.data) as JobData };
+  return {
+    id: r.id,
+    name: r.name,
+    date: r.date,
+    status: r.status,
+    data: JSON.parse(r.data) as JobData,
+  };
 }
 
 /** Current jobs table schema. */
@@ -123,9 +129,9 @@ export class JobStore {
   }
 
   create(job: JobRecord): void {
-    this.db.prepare(
-      "INSERT INTO jobs (id, name, date, status, data) VALUES (?, ?, ?, ?, ?)"
-    ).run(job.id, job.name, job.date, job.status, JSON.stringify(job.data));
+    this.db
+      .prepare("INSERT INTO jobs (id, name, date, status, data) VALUES (?, ?, ?, ?, ?)")
+      .run(job.id, job.name, job.date, job.status, JSON.stringify(job.data));
   }
 
   all(): JobRecord[] {

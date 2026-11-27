@@ -5,14 +5,7 @@ import markerShadow from "leaflet/dist/images/marker-shadow.png";
 import "leaflet/dist/leaflet.css";
 import { Grid } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
-import {
-  Circle,
-  MapContainer,
-  Marker,
-  TileLayer,
-  useMap,
-  useMapEvents,
-} from "react-leaflet";
+import { Circle, MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import { toast } from "sonner";
 import { GridOverlay, computeGridCellCount } from "@/components/grid-overlay";
 import { LiveLeadsLayer, LiveScanPanel, LiveTilesLayer } from "@/components/live-scan";
@@ -78,10 +71,7 @@ export function MapView(_props: MapViewProps) {
     [lat, lon, form.radius, form.zoom]
   );
 
-  const patch = useCallback(
-    (p: Partial<ScrapeFormState>) => setForm((f) => ({ ...f, ...p })),
-    []
-  );
+  const patch = useCallback((p: Partial<ScrapeFormState>) => setForm((f) => ({ ...f, ...p })), []);
 
   const setCenter = useCallback(
     (newLat: number, newLon: number, pan = true) => {
@@ -100,7 +90,11 @@ export function MapView(_props: MapViewProps) {
   );
 
   const handleLocationSelect = useCallback(
-    (newLat: number, newLon: number, bounds: { south: number; north: number; west: number; east: number } | null) => {
+    (
+      newLat: number,
+      newLon: number,
+      bounds: { south: number; north: number; west: number; east: number } | null
+    ) => {
       patch({ lat: newLat.toFixed(6), lon: newLon.toFixed(6) });
       const map = mapRef.current;
       if (!map) return;
@@ -168,11 +162,7 @@ export function MapView(_props: MapViewProps) {
         <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" maxZoom={19} />
         <MapInstance mapRef={mapRef} />
         <ClickHandler onClick={(a, b) => setCenter(a, b)} />
-        <Marker
-          position={[lat, lon]}
-          draggable
-          eventHandlers={{ dragend: handleMarkerDrag }}
-        />
+        <Marker position={[lat, lon]} draggable eventHandlers={{ dragend: handleMarkerDrag }} />
         <Circle
           center={[lat, lon]}
           radius={form.radius}

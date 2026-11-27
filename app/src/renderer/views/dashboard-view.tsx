@@ -64,9 +64,7 @@ export function DashboardView({ onNavigate }: { onNavigate: (view: View) => void
         <div className="mb-6 flex items-end justify-between">
           <div>
             <h1 className="text-xl font-bold tracking-tight">Dashboard</h1>
-            <p className="mt-0.5 text-sm text-muted-foreground">
-              Welcome back
-            </p>
+            <p className="mt-0.5 text-sm text-muted-foreground">Welcome back</p>
           </div>
           <Button onClick={() => onNavigate("map")}>
             <MapPin />
@@ -79,7 +77,8 @@ export function DashboardView({ onNavigate }: { onNavigate: (view: View) => void
           <div className="mb-5 flex items-center gap-3 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3">
             <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
             <p className="flex-1 text-xs text-foreground/80">
-              Playwright browsers not detected. Install them now to avoid a delay on your first scrape.
+              Playwright browsers not detected. Install them now to avoid a delay on your first
+              scrape.
             </p>
             <Button variant="outline" size="sm" onClick={() => onNavigate("settings")}>
               Install

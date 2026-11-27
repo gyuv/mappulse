@@ -34,7 +34,9 @@ export class TileLog {
 
   append(rec: TileLogRecord): void {
     const line = JSON.stringify(rec) + "\n";
-    this.chain = this.chain.then(() => fsp.appendFile(this.filePath, line, "utf-8")).catch(() => {});
+    this.chain = this.chain
+      .then(() => fsp.appendFile(this.filePath, line, "utf-8"))
+      .catch(() => {});
   }
 
   flush(): Promise<void> {
@@ -53,7 +55,10 @@ export interface TileLogSummary {
 }
 
 /** Aggregate tile records (used by the probe CLI and tests). */
-export function summarizeTiles(records: TileLogRecord[], blockOutcomes: ReadonlySet<CellOutcome>): TileLogSummary {
+export function summarizeTiles(
+  records: TileLogRecord[],
+  blockOutcomes: ReadonlySet<CellOutcome>
+): TileLogSummary {
   const byOutcome: Record<string, number> = {};
   let requests = 0;
   let bytes = 0;

@@ -34,7 +34,8 @@ export function GridOverlay({ lat, lon, radius, zoom, visible }: GridOverlayProp
   return (
     <>
       {plan.cells.map((cell, i) => {
-        const halfLon = plan.cellSizeKm / (KM_PER_DEGREE_LAT * Math.cos((cell.lat * Math.PI) / 180)) / 2;
+        const halfLon =
+          plan.cellSizeKm / (KM_PER_DEGREE_LAT * Math.cos((cell.lat * Math.PI) / 180)) / 2;
         return (
           <Rectangle
             key={i}
@@ -59,6 +60,11 @@ export function GridOverlay({ lat, lon, radius, zoom, visible }: GridOverlayProp
 }
 
 /** Number of base tiles the engine will search (per keyword). */
-export function computeGridCellCount(lat: number, lon: number, radius: number, zoom: number): number {
+export function computeGridCellCount(
+  lat: number,
+  lon: number,
+  radius: number,
+  zoom: number
+): number {
   return planBaseTiles(lat, lon, radius, zoom).cells.length;
 }

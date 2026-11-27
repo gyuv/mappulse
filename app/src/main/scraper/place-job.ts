@@ -47,7 +47,9 @@ export async function fetchPlaceDetails(
   try {
     const rejectBtn = page.locator('button:has-text("Reject all"), button:has-text("Accept all")');
     await rejectBtn.first().click({ timeout: 3000 });
-  } catch { /* no cookie banner */ }
+  } catch {
+    /* no cookie banner */
+  }
 
   // Extract APP_INITIALIZATION_STATE JSON
   const raw = await extractJson(page);
@@ -62,7 +64,12 @@ export async function fetchPlaceDetails(
 
   // Fetch extra reviews if requested
   if (opts.extractReviews && entry.reviewCount > 0) {
-    const result = await fetchReviewsWithFallback(page, page.url(), entry.reviewCount, opts.dateFilter);
+    const result = await fetchReviewsWithFallback(
+      page,
+      page.url(),
+      entry.reviewCount,
+      opts.dateFilter
+    );
     reviewsRaw = result.rpcPages;
     domReviews = result.domReviews;
   }
@@ -90,12 +97,16 @@ async function extractJson(page: Page): Promise<string | null> {
       if (result && typeof result === "string" && result.length > 0) {
         return result;
       }
-    } catch { /* retry */ }
+    } catch {
+      /* retry */
+    }
 
     if (attempt < maxRetries - 1) {
       try {
         await page.reload({ waitUntil: "domcontentloaded" });
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
     }
   }
   return null;

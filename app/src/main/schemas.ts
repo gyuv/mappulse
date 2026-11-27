@@ -11,13 +11,22 @@ export const ScrapeStartSchema = z.object({
   keywords: z.string().min(1, "At least one keyword is required").max(10_000),
   lang: z.string().min(2).max(10).default("en"),
   zoom: z.number().int().min(1).max(21).default(15),
-  lat: z.string().regex(/^-?\d+(\.\d+)?$/, "Invalid latitude").default("0"),
-  lon: z.string().regex(/^-?\d+(\.\d+)?$/, "Invalid longitude").default("0"),
+  lat: z
+    .string()
+    .regex(/^-?\d+(\.\d+)?$/, "Invalid latitude")
+    .default("0"),
+  lon: z
+    .string()
+    .regex(/^-?\d+(\.\d+)?$/, "Invalid longitude")
+    .default("0"),
   depth: z.number().int().min(1).max(100).default(10),
   email: z.boolean().default(true),
   fast_mode: z.boolean().default(false),
   radius: z.number().min(100).max(500_000).default(10_000),
-  max_time: z.string().regex(/^\d+(m|s|h)$/, "Format: <number><m|s|h>").default("15m"),
+  max_time: z
+    .string()
+    .regex(/^\d+(m|s|h)$/, "Format: <number><m|s|h>")
+    .default("15m"),
   proxies: z.string().max(50_000).default(""),
   delay: z.number().min(0).max(300).default(0),
   strategy: z.enum(["quick", "standard", "detailed", "deep"]).default("standard"),
@@ -43,9 +52,13 @@ export function parseDuration(s: string): number {
   if (!match) return 600;
   const val = parseInt(match[1]!, 10);
   switch (match[2]!) {
-    case "s": return val;
-    case "m": return val * 60;
-    case "h": return val * 3600;
-    default: return 600;
+    case "s":
+      return val;
+    case "m":
+      return val * 60;
+    case "h":
+      return val * 3600;
+    default:
+      return 600;
   }
 }

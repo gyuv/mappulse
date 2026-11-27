@@ -28,7 +28,12 @@ describe("LeadPipeline", () => {
   });
 
   it("counts failures without stopping", async () => {
-    const p = new LeadPipeline<number>({ concurrency: 2, worker: async (n) => { if (n % 2) throw new Error("x"); } });
+    const p = new LeadPipeline<number>({
+      concurrency: 2,
+      worker: async (n) => {
+        if (n % 2) throw new Error("x");
+      },
+    });
     [1, 2, 3, 4].forEach((n) => p.push(n));
     await p.drain();
     expect(p.stats).toMatchObject({ done: 2, failed: 2 });
@@ -37,7 +42,14 @@ describe("LeadPipeline", () => {
   it("drops queued work on abort and still drains", async () => {
     const ctl = new AbortController();
     let ran = 0;
-    const p = new LeadPipeline<number>({ concurrency: 1, signal: ctl.signal, worker: async () => { ran++; await tick(20); } });
+    const p = new LeadPipeline<number>({
+      concurrency: 1,
+      signal: ctl.signal,
+      worker: async () => {
+        ran++;
+        await tick(20);
+      },
+    });
     for (let i = 0; i < 5; i++) p.push(i);
     ctl.abort();
     await p.drain();

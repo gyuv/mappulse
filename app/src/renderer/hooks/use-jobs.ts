@@ -57,8 +57,7 @@ export function useExportJob() {
 export function useStartScrape() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (req: Parameters<typeof api.startScrape>[0]) =>
-      api.startScrape(req),
+    mutationFn: (req: Parameters<typeof api.startScrape>[0]) => api.startScrape(req),
     onSuccess: (job) => {
       toast.success(`Job "${job.name}" started`);
       void queryClient.invalidateQueries({ queryKey: jobsQueryKey });
@@ -72,7 +71,8 @@ export const RESULTS_PAGE_SIZE = 200;
 export function useResults(jobId: string | null, page = 0, live = false) {
   return useQuery<ResultsTable>({
     queryKey: ["results", jobId, page],
-    queryFn: () => api.getResults(jobId!, { limit: RESULTS_PAGE_SIZE, offset: page * RESULTS_PAGE_SIZE }),
+    queryFn: () =>
+      api.getResults(jobId!, { limit: RESULTS_PAGE_SIZE, offset: page * RESULTS_PAGE_SIZE }),
     enabled: !!jobId,
     refetchInterval: live ? 3000 : false,
     placeholderData: (prev) => prev,

@@ -39,7 +39,9 @@ function parse(url: string) {
 }
 
 /** Fake Google: `respond` decides each search's response from its position. */
-function fakeTransport(respond: (q: { lat: number; lon: number; zoom: number; call: number }) => RawResponse) {
+function fakeTransport(
+  respond: (q: { lat: number; lon: number; zoom: number; call: number }) => RawResponse
+) {
   let call = 0;
   const t: SearchTransport & { calls: number } = {
     kind: "api",
@@ -55,7 +57,11 @@ function fakeTransport(respond: (q: { lat: number; lon: number; zoom: number; ca
 
 const noopLog = { append: () => {}, flush: async () => {} } as unknown as TileLog;
 
-function scanner(store: ScanStore, transport: SearchTransport, extra: { signal?: AbortSignal; radiusM?: number; userZoom?: number } = {}) {
+function scanner(
+  store: ScanStore,
+  transport: SearchTransport,
+  extra: { signal?: AbortSignal; radiusM?: number; userZoom?: number } = {}
+) {
   const found: Entry[] = [];
   const s = new GridScanner({
     jobId: "job",
@@ -109,7 +115,10 @@ describe.skipIf(!nativeAvailable)("GridScanner", () => {
     const doneBefore = store.tiles("job", "dentist").filter((x) => x.status === "ok").length;
     expect(doneBefore).toBe(3);
 
-    const t2 = fakeTransport(({ call }) => ({ status: 200, body: body(CENTER.lat, CENTER.lon, 2, `r${call}`) }));
+    const t2 = fakeTransport(({ call }) => ({
+      status: 200,
+      body: body(CENTER.lat, CENTER.lon, 2, `r${call}`),
+    }));
     const second = await scanner(store, t2).s.run();
     expect(second.finished).toBe(true);
     expect(t2.calls).toBe(total - doneBefore);
@@ -143,19 +152,37 @@ describe.skipIf(!nativeAvailable)("GridScanner", () => {
     const store = new ScanStore(":memory:");
     const ctl = new AbortController();
     let refineCalls = 0;
-    const respond = ({ lat, lon, zoom, call }: { lat: number; lon: number; zoom: number; call: number }) => {
+    const respond = ({
+      lat,
+      lon,
+      zoom,
+      call,
+    }: {
+      lat: number;
+      lon: number;
+      zoom: number;
+      call: number;
+    }) => {
       // Only the centre tile saturates, at the base zoom (z17 → no replan: first 4 not all saturated).
-      const isCentre = Math.abs(lat - CENTER.lat) < 0.002 && Math.abs(lon - CENTER.lon) < 0.002 && zoom === 17;
+      const isCentre =
+        Math.abs(lat - CENTER.lat) < 0.002 && Math.abs(lon - CENTER.lon) < 0.002 && zoom === 17;
       if (zoom > 17 && ++refineCalls === 2) ctl.abort("pause");
       return { status: 200, body: body(lat, lon, isCentre ? 100 : 1, `c${call}z${zoom}`) };
     };
-    const first = await scanner(store, fakeTransport(respond), { signal: ctl.signal, userZoom: 16, radiusM: 500 }).s.run();
+    const first = await scanner(store, fakeTransport(respond), {
+      signal: ctl.signal,
+      userZoom: 16,
+      radiusM: 500,
+    }).s.run();
     expect(first.finished).toBe(false);
     const children = () => store.tiles("job", "dentist").filter((x) => x.phase === "refine");
     expect(children()).toHaveLength(4);
     expect(children().filter((c) => c.status === "ok").length).toBeLessThan(4);
 
-    const second = await scanner(store, fakeTransport(respond), { userZoom: 16, radiusM: 500 }).s.run();
+    const second = await scanner(store, fakeTransport(respond), {
+      userZoom: 16,
+      radiusM: 500,
+    }).s.run();
     expect(second.finished).toBe(true);
     expect(children()).toHaveLength(4);
     expect(children().every((c) => c.status === "ok" && c.zoom === 18)).toBe(true);

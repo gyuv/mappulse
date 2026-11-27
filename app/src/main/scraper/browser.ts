@@ -16,7 +16,13 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { chromium, type Browser, type BrowserContextOptions, type LaunchOptions, type Page } from "patchright";
+import {
+  chromium,
+  type Browser,
+  type BrowserContextOptions,
+  type LaunchOptions,
+  type Page,
+} from "patchright";
 
 export type BrowserFlavor = "system-chrome" | "chromium" | "headless-shell";
 
@@ -42,7 +48,11 @@ export function systemChromePaths(platform: NodeJS.Platform = process.platform):
     ];
   }
   if (platform === "win32") {
-    const roots = [process.env["PROGRAMFILES"], process.env["PROGRAMFILES(X86)"], process.env["LOCALAPPDATA"]];
+    const roots = [
+      process.env["PROGRAMFILES"],
+      process.env["PROGRAMFILES(X86)"],
+      process.env["LOCALAPPDATA"],
+    ];
     return roots.filter(Boolean).map((r) => path.join(r!, "Google/Chrome/Application/chrome.exe"));
   }
   return ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/opt/google/chrome/chrome"];
@@ -74,7 +84,9 @@ function baseArgs(): string[] {
  * Order: installed Chrome → full Chromium (new headless) → bundled headless shell.
  * Set GMAPS_BROWSER=system-chrome|chromium|headless-shell to force one.
  */
-export async function launchBrowser(opts: { headless?: boolean; proxy?: ProxyConfig } = {}): Promise<LaunchedBrowser> {
+export async function launchBrowser(
+  opts: { headless?: boolean; proxy?: ProxyConfig } = {}
+): Promise<LaunchedBrowser> {
   const base: LaunchOptions = {
     headless: opts.headless ?? true,
     args: baseArgs(),
@@ -125,7 +137,9 @@ export function identityContextOptions(
     locale: o.locale,
     viewport: { width: 1440, height: 900 },
     ...(o.proxy ? { proxy: o.proxy } : {}),
-    ...(o.storageStatePath && fs.existsSync(o.storageStatePath) ? { storageState: o.storageStatePath } : {}),
+    ...(o.storageStatePath && fs.existsSync(o.storageStatePath)
+      ? { storageState: o.storageStatePath }
+      : {}),
   };
 }
 
@@ -176,7 +190,9 @@ export interface FingerprintReport {
 /** What a site can see about us. Used by `npm run probe -- --fingerprint`. */
 export async function inspectFingerprint(page: Page): Promise<FingerprintReport> {
   const fp = await page.evaluate(() => {
-    const nav = navigator as Navigator & { userAgentData?: { brands: Array<{ brand: string; version: string }>; platform: string } };
+    const nav = navigator as Navigator & {
+      userAgentData?: { brands: Array<{ brand: string; version: string }>; platform: string };
+    };
     return {
       userAgent: nav.userAgent,
       webdriver: nav.webdriver,

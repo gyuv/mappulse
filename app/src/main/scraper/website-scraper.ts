@@ -46,30 +46,75 @@ export const PHONE_REGEX =
   /(?:\+\d{1,3}[\s.-]?)?(?:\(\d{1,4}\)[\s.-]?)?\d{1,4}(?:[\s.-]\d{1,4}){1,4}/g;
 
 const EXCLUDED_EMAIL_DOMAINS = [
-  "example.com", "test.com", "email.com", "domain.com", "yourdomain.com",
-  "sentry.io", "wixpress.com", "googleusercontent.com", "sentry-next.wixpress.com",
-  "webpkgcache.com", "googletagmanager.com", "googleapis.com",
+  "example.com",
+  "test.com",
+  "email.com",
+  "domain.com",
+  "yourdomain.com",
+  "sentry.io",
+  "wixpress.com",
+  "googleusercontent.com",
+  "sentry-next.wixpress.com",
+  "webpkgcache.com",
+  "googletagmanager.com",
+  "googleapis.com",
 ];
 
 export const SOCIAL_DOMAINS = [
-  "facebook.com", "instagram.com", "linkedin.com", "twitter.com", "x.com",
-  "wa.me", "whatsapp.com", "youtube.com", "tiktok.com", "pinterest.com",
-  "snapchat.com", "yelp.com", "tripadvisor.com",
+  "facebook.com",
+  "instagram.com",
+  "linkedin.com",
+  "twitter.com",
+  "x.com",
+  "wa.me",
+  "whatsapp.com",
+  "youtube.com",
+  "tiktok.com",
+  "pinterest.com",
+  "snapchat.com",
+  "yelp.com",
+  "tripadvisor.com",
 ];
 
 /** Path fragments that indicate a page likely contains contact info. */
 export const CONTACT_PATH_HINTS = [
-  "contact", "contacto", "kontakt", "contatto", "contato",
-  "about", "about-us", "company",
-  "imprint", "impressum", "legal", "footer", "get-in-touch", "reach-us",
-  "info", "support", "enquire", "inquiry",
-  "kontakta", "kontakte", "connexion", "contactez", "contattate",
-  "iletişim", "kontak", "contactenos",
+  "contact",
+  "contacto",
+  "kontakt",
+  "contatto",
+  "contato",
+  "about",
+  "about-us",
+  "company",
+  "imprint",
+  "impressum",
+  "legal",
+  "footer",
+  "get-in-touch",
+  "reach-us",
+  "info",
+  "support",
+  "enquire",
+  "inquiry",
+  "kontakta",
+  "kontakte",
+  "connexion",
+  "contactez",
+  "contattate",
+  "iletişim",
+  "kontak",
+  "contactenos",
 ];
 
 /** Path fragments that indicate a page likely lists team members. */
 export const PEOPLE_PATH_HINTS = [
-  "team", "staff", "people", "leadership", "about", "company", "founders",
+  "team",
+  "staff",
+  "people",
+  "leadership",
+  "about",
+  "company",
+  "founders",
 ];
 
 /** Max team pages to visit beyond the homepage. */
@@ -82,8 +127,18 @@ export const MAX_PEOPLE = 5;
  * come first so "General Manager" wins over its substring "Manager".
  */
 const TITLE_KEYWORDS = [
-  "General Manager", "Co-Founder", "CEO", "CTO", "COO", "Founder", "Owner",
-  "Director", "Manager", "Partner", "Principal", "President",
+  "General Manager",
+  "Co-Founder",
+  "CEO",
+  "CTO",
+  "COO",
+  "Founder",
+  "Owner",
+  "Director",
+  "Manager",
+  "Partner",
+  "Principal",
+  "President",
 ];
 
 /**
@@ -213,9 +268,7 @@ export async function scrapeWebsiteData(
 
   // ── Crawl people-type pages for decision-makers (skipped in fast mode) ─
   if (!options?.skipSubpages && result.people.length < MAX_PEOPLE) {
-    const peoplePages = peopleLinks
-      .filter((l) => l.startsWith(origin))
-      .slice(0, MAX_PEOPLE_PAGES);
+    const peoplePages = peopleLinks.filter((l) => l.startsWith(origin)).slice(0, MAX_PEOPLE_PAGES);
 
     for (const personUrl of peoplePages) {
       if (result.people.length >= MAX_PEOPLE) break;
@@ -267,177 +320,202 @@ interface PageExtract {
  * Runs inside the page context for access to rendered DOM + text.
  */
 async function extractFromPage(page: Page): Promise<PageExtract> {
-  return page.evaluate(
-    ({ emailRe, phoneRe, socialDomains, contactHints, peopleHints }) => {
-      const emails: string[] = [];
-      const phones: string[] = [];
-      const socials: string[] = [];
-      const contactLinks: string[] = [];
-      const peopleLinks: string[] = [];
+  return page
+    .evaluate(
+      ({ emailRe, phoneRe, socialDomains, contactHints, peopleHints }) => {
+        const emails: string[] = [];
+        const phones: string[] = [];
+        const socials: string[] = [];
+        const contactLinks: string[] = [];
+        const peopleLinks: string[] = [];
 
-      // ── Emails from mailto: links ──
-      document.querySelectorAll("a[href^='mailto:']").forEach((a) => {
-        const href = a.getAttribute("href") || "";
-        const value = href.replace(/^mailto:/i, "").split("?")[0]?.trim() || "";
-        if (value && value.includes("@")) emails.push(value.toLowerCase());
-      });
+        // ── Emails from mailto: links ──
+        document.querySelectorAll("a[href^='mailto:']").forEach((a) => {
+          const href = a.getAttribute("href") || "";
+          const value =
+            href
+              .replace(/^mailto:/i, "")
+              .split("?")[0]
+              ?.trim() || "";
+          if (value && value.includes("@")) emails.push(value.toLowerCase());
+        });
 
-      // ── Emails from data attributes (data-email, data-contact, etc.) ──
-      // Some themes/plugins store emails in data attributes to keep them
-      // out of plain text while still making them accessible to JS.
-      document.querySelectorAll("[data-email], [data-mail], [data-contact], [data-contact-email]").forEach((el) => {
-        for (const attr of ["data-email", "data-mail", "data-contact", "data-contact-email"]) {
-          const value = el.getAttribute(attr);
-          if (value && value.includes("@")) emails.push(value.trim().toLowerCase());
+        // ── Emails from data attributes (data-email, data-contact, etc.) ──
+        // Some themes/plugins store emails in data attributes to keep them
+        // out of plain text while still making them accessible to JS.
+        document
+          .querySelectorAll("[data-email], [data-mail], [data-contact], [data-contact-email]")
+          .forEach((el) => {
+            for (const attr of ["data-email", "data-mail", "data-contact", "data-contact-email"]) {
+              const value = el.getAttribute(attr);
+              if (value && value.includes("@")) emails.push(value.trim().toLowerCase());
+            }
+          });
+
+        // ── Full rendered text (catches JS-rendered phones/emails) ──
+        const bodyText = document.body?.innerText || "";
+        const fullHtml = document.documentElement?.innerHTML || "";
+
+        // Emails from visible text
+        const textEmailMatches = bodyText.match(new RegExp(emailRe, "g")) || [];
+        emails.push(...textEmailMatches.map((e: string) => e.toLowerCase()));
+
+        // Emails from HTML source (data attributes, scripts with plain emails)
+        const htmlNoScripts = fullHtml
+          .replace(/<script[\s\S]*?<\/script>/gi, " ")
+          .replace(/<style[\s\S]*?<\/style>/gi, " ");
+        const htmlEmailMatches = htmlNoScripts.match(new RegExp(emailRe, "g")) || [];
+        emails.push(...htmlEmailMatches.map((e: string) => e.toLowerCase()));
+
+        // ── Phones from visible text ──
+        const phoneMatches = bodyText.match(new RegExp(phoneRe, "g")) || [];
+        for (const raw of phoneMatches) {
+          const digits = raw.replace(/\D/g, "");
+          // Must have 7–15 digits to be a plausible phone number
+          if (digits.length >= 7 && digits.length <= 15) {
+            phones.push(raw.trim());
+          }
         }
-      });
 
-      // ── Full rendered text (catches JS-rendered phones/emails) ──
-      const bodyText = document.body?.innerText || "";
-      const fullHtml = document.documentElement?.innerHTML || "";
+        // Also check tel: links (very reliable)
+        document.querySelectorAll("a[href^='tel:']").forEach((a) => {
+          const href = a.getAttribute("href") || "";
+          const value = href.replace(/^tel:/i, "").trim();
+          if (value) phones.push(value);
+        });
 
-      // Emails from visible text
-      const textEmailMatches = bodyText.match(new RegExp(emailRe, "g")) || [];
-      emails.push(...textEmailMatches.map((e: string) => e.toLowerCase()));
+        // ── Social links ──
+        document.querySelectorAll("a[href]").forEach((a) => {
+          const href = a.getAttribute("href") || "";
+          if (!href.startsWith("http")) return;
+          try {
+            const host = new URL(href).hostname.replace(/^www\./, "");
+            for (const domain of socialDomains) {
+              if (host === domain || host.endsWith("." + domain)) {
+                socials.push(href);
+                break;
+              }
+            }
+          } catch {
+            /* invalid URL */
+          }
+        });
 
-      // Emails from HTML source (data attributes, scripts with plain emails)
-      const htmlNoScripts = fullHtml
-        .replace(/<script[\s\S]*?<\/script>/gi, " ")
-        .replace(/<style[\s\S]*?<\/style>/gi, " ");
-      const htmlEmailMatches = htmlNoScripts.match(new RegExp(emailRe, "g")) || [];
-      emails.push(...htmlEmailMatches.map((e: string) => e.toLowerCase()));
-
-      // ── Phones from visible text ──
-      const phoneMatches = bodyText.match(new RegExp(phoneRe, "g")) || [];
-      for (const raw of phoneMatches) {
-        const digits = raw.replace(/\D/g, "");
-        // Must have 7–15 digits to be a plausible phone number
-        if (digits.length >= 7 && digits.length <= 15) {
-          phones.push(raw.trim());
-        }
-      }
-
-      // Also check tel: links (very reliable)
-      document.querySelectorAll("a[href^='tel:']").forEach((a) => {
-        const href = a.getAttribute("href") || "";
-        const value = href.replace(/^tel:/i, "").trim();
-        if (value) phones.push(value);
-      });
-
-      // ── Social links ──
-      document.querySelectorAll("a[href]").forEach((a) => {
-        const href = a.getAttribute("href") || "";
-        if (!href.startsWith("http")) return;
-        try {
-          const host = new URL(href).hostname.replace(/^www\./, "");
-          for (const domain of socialDomains) {
-            if (host === domain || host.endsWith("." + domain)) {
-              socials.push(href);
+        // ── Description: meta tags → og:description → first paragraph ──
+        let description = "";
+        const metaDesc =
+          document.querySelector("meta[name='description']")?.getAttribute("content") ||
+          document.querySelector("meta[property='og:description']")?.getAttribute("content") ||
+          "";
+        if (metaDesc.trim()) {
+          description = metaDesc.trim();
+        } else {
+          // Fallback: first meaningful paragraph
+          const paragraphs = document.querySelectorAll("p");
+          for (const p of paragraphs) {
+            const text = (p.textContent || "").trim();
+            if (text.length > 40 && text.length < 500) {
+              description = text;
               break;
             }
           }
-        } catch { /* invalid URL */ }
-      });
-
-      // ── Description: meta tags → og:description → first paragraph ──
-      let description = "";
-      const metaDesc =
-        document.querySelector("meta[name='description']")?.getAttribute("content") ||
-        document.querySelector("meta[property='og:description']")?.getAttribute("content") ||
-        "";
-      if (metaDesc.trim()) {
-        description = metaDesc.trim();
-      } else {
-        // Fallback: first meaningful paragraph
-        const paragraphs = document.querySelectorAll("p");
-        for (const p of paragraphs) {
-          const text = (p.textContent || "").trim();
-          if (text.length > 40 && text.length < 500) {
-            description = text;
-            break;
-          }
         }
+
+        // ── Discover contact-type and people-type internal links ──
+        const seen = new Set<string>();
+        const seenPeople = new Set<string>();
+        document.querySelectorAll("a[href]").forEach((a) => {
+          const href = a.getAttribute("href") || "";
+          if (!href.startsWith("/") && !href.startsWith("http")) return;
+          if (href.includes("#") && href.split("#")[0] === "") return;
+
+          const pathPart = href.split("?")[0]?.split("#")[0]?.toLowerCase() || "";
+          const segments = pathPart.split("/").filter(Boolean);
+          const lastSegment = segments[segments.length - 1] || "";
+
+          const isContact =
+            contactHints.some((hint: string) => lastSegment === hint) ||
+            contactHints.some((hint: string) => pathPart.includes("/" + hint + "/")) ||
+            contactHints.some((hint: string) => pathPart.endsWith("/" + hint));
+
+          if (isContact) {
+            const anchorText = (a.textContent || "").toLowerCase();
+            const textHint = contactHints.some((h: string) => anchorText.includes(h));
+            if (lastSegment || textHint) {
+              const resolved = href.startsWith("http")
+                ? href
+                : new URL(href, window.location.origin).href;
+              if (!seen.has(resolved)) {
+                seen.add(resolved);
+                contactLinks.push(resolved);
+              }
+            }
+          }
+
+          const isPeople =
+            peopleHints.some((hint: string) => lastSegment === hint) ||
+            peopleHints.some((hint: string) => pathPart.includes("/" + hint + "/")) ||
+            peopleHints.some((hint: string) => pathPart.endsWith("/" + hint));
+
+          if (isPeople) {
+            const anchorText = (a.textContent || "").toLowerCase();
+            const textHint = peopleHints.some((h: string) => anchorText.includes(h));
+            if (lastSegment || textHint) {
+              const resolved = href.startsWith("http")
+                ? href
+                : new URL(href, window.location.origin).href;
+              if (!seenPeople.has(resolved)) {
+                seenPeople.add(resolved);
+                peopleLinks.push(resolved);
+              }
+            }
+          }
+        });
+
+        // Also detect contact hints from nav/footer link text
+        document
+          .querySelectorAll("nav a, footer a, [class*='footer'] a, [class*='nav'] a")
+          .forEach((a) => {
+            const text = (a.textContent || "").trim().toLowerCase();
+            const href = a.getAttribute("href") || "";
+            if (!href || href === "#" || href.startsWith("javascript:")) return;
+            const isContactText = [
+              "contact",
+              "contact us",
+              "get in touch",
+              "reach us",
+              "about us",
+              "about",
+            ].includes(text);
+            if (isContactText) {
+              const resolved = href.startsWith("http")
+                ? href
+                : new URL(href, window.location.origin).href;
+              if (!seen.has(resolved)) {
+                seen.add(resolved);
+                contactLinks.push(resolved);
+              }
+            }
+          });
+
+        return { emails, phones, socials, description, contactLinks, peopleLinks };
+      },
+      {
+        emailRe: EMAIL_REGEX.source,
+        phoneRe: PHONE_REGEX.source,
+        socialDomains: SOCIAL_DOMAINS,
+        contactHints: CONTACT_PATH_HINTS,
+        peopleHints: PEOPLE_PATH_HINTS,
       }
-
-      // ── Discover contact-type and people-type internal links ──
-      const seen = new Set<string>();
-      const seenPeople = new Set<string>();
-      document.querySelectorAll("a[href]").forEach((a) => {
-        const href = a.getAttribute("href") || "";
-        if (!href.startsWith("/") && !href.startsWith("http")) return;
-        if (href.includes("#") && href.split("#")[0] === "") return;
-
-        const pathPart = href.split("?")[0]?.split("#")[0]?.toLowerCase() || "";
-        const segments = pathPart.split("/").filter(Boolean);
-        const lastSegment = segments[segments.length - 1] || "";
-
-        const isContact =
-          contactHints.some((hint: string) => lastSegment === hint) ||
-          contactHints.some((hint: string) => pathPart.includes("/" + hint + "/")) ||
-          contactHints.some((hint: string) => pathPart.endsWith("/" + hint));
-
-        if (isContact) {
-          const anchorText = (a.textContent || "").toLowerCase();
-          const textHint = contactHints.some((h: string) => anchorText.includes(h));
-          if (lastSegment || textHint) {
-            const resolved = href.startsWith("http") ? href : new URL(href, window.location.origin).href;
-            if (!seen.has(resolved)) {
-              seen.add(resolved);
-              contactLinks.push(resolved);
-            }
-          }
-        }
-
-        const isPeople =
-          peopleHints.some((hint: string) => lastSegment === hint) ||
-          peopleHints.some((hint: string) => pathPart.includes("/" + hint + "/")) ||
-          peopleHints.some((hint: string) => pathPart.endsWith("/" + hint));
-
-        if (isPeople) {
-          const anchorText = (a.textContent || "").toLowerCase();
-          const textHint = peopleHints.some((h: string) => anchorText.includes(h));
-          if (lastSegment || textHint) {
-            const resolved = href.startsWith("http") ? href : new URL(href, window.location.origin).href;
-            if (!seenPeople.has(resolved)) {
-              seenPeople.add(resolved);
-              peopleLinks.push(resolved);
-            }
-          }
-        }
-      });
-
-      // Also detect contact hints from nav/footer link text
-      document.querySelectorAll("nav a, footer a, [class*='footer'] a, [class*='nav'] a").forEach((a) => {
-        const text = (a.textContent || "").trim().toLowerCase();
-        const href = a.getAttribute("href") || "";
-        if (!href || href === "#" || href.startsWith("javascript:")) return;
-        const isContactText = ["contact", "contact us", "get in touch", "reach us", "about us", "about"].includes(text);
-        if (isContactText) {
-          const resolved = href.startsWith("http") ? href : new URL(href, window.location.origin).href;
-          if (!seen.has(resolved)) {
-            seen.add(resolved);
-            contactLinks.push(resolved);
-          }
-        }
-      });
-
-      return { emails, phones, socials, description, contactLinks, peopleLinks };
-    },
-    {
-      emailRe: EMAIL_REGEX.source,
-      phoneRe: PHONE_REGEX.source,
-      socialDomains: SOCIAL_DOMAINS,
-      contactHints: CONTACT_PATH_HINTS,
-      peopleHints: PEOPLE_PATH_HINTS,
-    }
-  ).then((raw) => ({
-    emails: dedupeValidEmails(raw.emails),
-    phones: dedupePhones(raw.phones),
-    socials: [...new Set(raw.socials)].slice(0, 8),
-    description: (raw.description || "").slice(0, 500),
-    contactLinks: raw.contactLinks.slice(0, 6),
-    peopleLinks: raw.peopleLinks.slice(0, 6),
-  }));
+    )
+    .then((raw) => ({
+      emails: dedupeValidEmails(raw.emails),
+      phones: dedupePhones(raw.phones),
+      socials: [...new Set(raw.socials)].slice(0, 8),
+      description: (raw.description || "").slice(0, 500),
+      contactLinks: raw.contactLinks.slice(0, 6),
+      peopleLinks: raw.peopleLinks.slice(0, 6),
+    }));
 }
 
 // ─── People extraction ─────────────────────────────────────────────────────────
@@ -483,8 +561,26 @@ async function extractPeople(page: Page): Promise<Person[]> {
 
 /** Lowercase surname particles allowed inside a person name. */
 const NAME_PARTICLES = new Set([
-  "van", "von", "der", "den", "de", "del", "della", "di", "da", "ter", "ten",
-  "al", "el", "la", "le", "du", "dos", "das", "bin", "ibn",
+  "van",
+  "von",
+  "der",
+  "den",
+  "de",
+  "del",
+  "della",
+  "di",
+  "da",
+  "ter",
+  "ten",
+  "al",
+  "el",
+  "la",
+  "le",
+  "du",
+  "dos",
+  "das",
+  "bin",
+  "ibn",
 ]);
 
 /**
@@ -509,15 +605,10 @@ export function isPersonName(text: string): boolean {
  * "dire**cto**r" satisfy "CTO". Multi-word titles are matched first so
  * "General Manager" is not reduced to "Manager".
  */
-const TITLE_PATTERNS: { keyword: string; re: RegExp }[] = TITLE_KEYWORDS.map(
-  (keyword) => ({
-    keyword,
-    re: new RegExp(
-      `\\b${keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`,
-      "i"
-    ),
-  })
-);
+const TITLE_PATTERNS: { keyword: string; re: RegExp }[] = TITLE_KEYWORDS.map((keyword) => ({
+  keyword,
+  re: new RegExp(`\\b${keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i"),
+}));
 
 /**
  * Return the canonical job-title keyword contained in the text, or null.
@@ -539,10 +630,7 @@ const MAX_PAIR_DISTANCE = 10;
  * position). Names without a title within MAX_PAIR_DISTANCE are dropped —
  * a bare name is not an actionable lead. Capped at 5 results, deduped.
  */
-export function pairPeopleWithTitles(
-  names: TextCandidate[],
-  titles: TextCandidate[]
-): Person[] {
+export function pairPeopleWithTitles(names: TextCandidate[], titles: TextCandidate[]): Person[] {
   const result: Person[] = [];
   const seen = new Set<string>();
 
@@ -577,22 +665,22 @@ export function pairPeopleWithTitles(
  * Best-effort heuristics — no carrier database is consulted.
  */
 const MOBILE_PATTERNS: RegExp[] = [
-  /^\+?447\d{9}$/,        // UK +44 7xxx
-  /^\+?91[6-9]\d{9}$/,    // India 98/99/97/96…
-  /^\+?9715\d{8}$/,       // UAE +971 5x
+  /^\+?447\d{9}$/, // UK +44 7xxx
+  /^\+?91[6-9]\d{9}$/, // India 98/99/97/96…
+  /^\+?9715\d{8}$/, // UAE +971 5x
   /^\+?491[5-7]\d{8,9}$/, // Germany +49 15x/16x/17x
-  /^\+?33[67]\d{8}$/,     // France +33 6/7
-  /^\+?34[67]\d{8}$/,     // Spain +34 6/7
-  /^\+?393\d{8,9}$/,      // Italy +39 3x
-  /^\+?316\d{8}$/,        // Netherlands +31 6x
+  /^\+?33[67]\d{8}$/, // France +33 6/7
+  /^\+?34[67]\d{8}$/, // Spain +34 6/7
+  /^\+?393\d{8,9}$/, // Italy +39 3x
+  /^\+?316\d{8}$/, // Netherlands +31 6x
 ];
 
 /** Landline prefixes per country (checked only after mobile patterns). */
 const LANDLINE_PATTERNS: RegExp[] = [
-  /^\+?44[1-3]\d{8,9}$/,  // UK geographic
-  /^\+?971[2-4]\d{7}$/,   // UAE geographic (2=Abu Dhabi, 4=Dubai…)
-  /^\+?33[1-5]\d{8}$/,    // France geographic
-  /^\+?34[89]\d{8}$/,     // Spain geographic
+  /^\+?44[1-3]\d{8,9}$/, // UK geographic
+  /^\+?971[2-4]\d{7}$/, // UAE geographic (2=Abu Dhabi, 4=Dubai…)
+  /^\+?33[1-5]\d{8}$/, // France geographic
+  /^\+?34[89]\d{8}$/, // Spain geographic
 ];
 
 /**
@@ -619,7 +707,10 @@ export function dedupeValidEmails(raw: string[]): string[] {
   for (const email of raw) {
     // "info@www.example.com" is a scraping artefact (www is a web host, not a
     // mail domain) and passes DNS checks via its A record: drop the "www.".
-    const normalized = email.trim().toLowerCase().replace(/@www\./, "@");
+    const normalized = email
+      .trim()
+      .toLowerCase()
+      .replace(/@www\./, "@");
     if (!normalized || seen.has(normalized)) continue;
 
     const parts = normalized.split("@");

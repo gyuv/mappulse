@@ -155,31 +155,94 @@ function digArr(arr: unknown, ...indexes: number[]): unknown[] {
 // ─── CSV output ───────────────────────────────────────────────────────────────
 
 export const CSV_HEADERS = [
-  "input_id", "link", "title", "category", "address", "open_hours", "popular_times",
-  "website", "phone", "plus_code", "review_count", "review_rating", "reviews_per_rating",
-  "latitude", "longitude", "cid", "status", "descriptions", "reviews_link", "thumbnail",
-  "timezone", "price_range", "data_id", "street_view_url", "place_id", "images",
-  "reservations", "order_online", "menu", "owner", "complete_address",
-  "credit_cards_accepted", "about", "user_reviews", "user_reviews_extended", "emails",
-  "website_phones", "socials", "website_description", "people", "phone_type", "sub_ratings",
+  "input_id",
+  "link",
+  "title",
+  "category",
+  "address",
+  "open_hours",
+  "popular_times",
+  "website",
+  "phone",
+  "plus_code",
+  "review_count",
+  "review_rating",
+  "reviews_per_rating",
+  "latitude",
+  "longitude",
+  "cid",
+  "status",
+  "descriptions",
+  "reviews_link",
+  "thumbnail",
+  "timezone",
+  "price_range",
+  "data_id",
+  "street_view_url",
+  "place_id",
+  "images",
+  "reservations",
+  "order_online",
+  "menu",
+  "owner",
+  "complete_address",
+  "credit_cards_accepted",
+  "about",
+  "user_reviews",
+  "user_reviews_extended",
+  "emails",
+  "website_phones",
+  "socials",
+  "website_description",
+  "people",
+  "phone_type",
+  "sub_ratings",
 ];
 
 export function entryToCsvRow(e: Entry): string[] {
   return [
-    e.id, e.link, e.title, e.category, e.address,
-    JSON.stringify(e.openHours), JSON.stringify(e.popularTimes),
-    e.webSite, e.phone, e.plusCode,
-    String(e.reviewCount), String(e.reviewRating), JSON.stringify(e.reviewsPerRating),
-    String(e.latitude), String(e.longitude),
-    e.cid, e.status, e.description, e.reviewsLink, e.thumbnail,
-    e.timezone, e.priceRange, e.dataId, e.streetViewUrl, e.placeId,
-    JSON.stringify(e.images), JSON.stringify(e.reservations), JSON.stringify(e.orderOnline),
-    JSON.stringify(e.menu), JSON.stringify(e.owner), JSON.stringify(e.completeAddress),
-    e.creditCardsAccepted.join(", "), JSON.stringify(e.about),
-    JSON.stringify(e.userReviews), JSON.stringify(e.userReviewsExtended),
+    e.id,
+    e.link,
+    e.title,
+    e.category,
+    e.address,
+    JSON.stringify(e.openHours),
+    JSON.stringify(e.popularTimes),
+    e.webSite,
+    e.phone,
+    e.plusCode,
+    String(e.reviewCount),
+    String(e.reviewRating),
+    JSON.stringify(e.reviewsPerRating),
+    String(e.latitude),
+    String(e.longitude),
+    e.cid,
+    e.status,
+    e.description,
+    e.reviewsLink,
+    e.thumbnail,
+    e.timezone,
+    e.priceRange,
+    e.dataId,
+    e.streetViewUrl,
+    e.placeId,
+    JSON.stringify(e.images),
+    JSON.stringify(e.reservations),
+    JSON.stringify(e.orderOnline),
+    JSON.stringify(e.menu),
+    JSON.stringify(e.owner),
+    JSON.stringify(e.completeAddress),
+    e.creditCardsAccepted.join(", "),
+    JSON.stringify(e.about),
+    JSON.stringify(e.userReviews),
+    JSON.stringify(e.userReviewsExtended),
     e.emails.join(", "),
-    e.websitePhones.join(", "), e.socials.join(", "), e.websiteDescription,
-    JSON.stringify(e.people), e.phoneType, JSON.stringify(e.subRatings),
+    e.websitePhones.join(", "),
+    e.socials.join(", "),
+    e.websiteDescription,
+    JSON.stringify(e.people),
+    e.phoneType,
+    JSON.stringify(e.subRatings),
   ];
 }
 
@@ -196,7 +259,12 @@ export function haversineDistance(lat1: number, lon1: number, lat2: number, lon2
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-export function filterAndSortWithinRadius(entries: Entry[], lat: number, lon: number, radius: number): Entry[] {
+export function filterAndSortWithinRadius(
+  entries: Entry[],
+  lat: number,
+  lon: number,
+  radius: number
+): Entry[] {
   return entries
     .map((e) => ({ entry: e, dist: haversineDistance(lat, lon, e.latitude, e.longitude) }))
     .filter((x) => x.dist <= radius)
@@ -316,10 +384,12 @@ export function entryFromPlaceArray(darray: unknown[], reviewCountOnly = false):
 
   // Images
   const imgArr = digArr(darray, 171, 0);
-  entry.images = imgArr.map((item) => ({
-    title: digStr(item, 2),
-    image: digStr(item, 3, 0, 6, 0),
-  })).filter((img) => img.image);
+  entry.images = imgArr
+    .map((item) => ({
+      title: digStr(item, 2),
+      image: digStr(item, 3, 0, 6, 0),
+    }))
+    .filter((img) => img.image);
   entry.streetViewUrl = extractStreetViewUrl(entry.images);
 
   // Reservations
@@ -435,7 +505,9 @@ export function parseReviews(reviewsI: unknown[]): Review[] {
     const name = firstNonEmpty(digStr(el, 1, 4, 5, 0), digStr(el, 1, 4, 4), digStr(el, 0, 1));
     if (!name) continue;
 
-    const rating = Math.floor(firstNonZero(digNum(el, 2, 0, 0), digNum(el, 2, 0), digNum(el, 1, 0, 0)));
+    const rating = Math.floor(
+      firstNonZero(digNum(el, 2, 0, 0), digNum(el, 2, 0), digNum(el, 1, 0, 0))
+    );
 
     const review: Review = {
       name,
@@ -524,17 +596,49 @@ export function extractReviewsFromRpcPage(data: string): Review[] {
 
 export function emptyEntry(): Entry {
   return {
-    id: "", link: "", cid: "", title: "", categories: [], category: "",
-    address: "", openHours: {}, popularTimes: {}, webSite: "", phone: "",
-    plusCode: "", reviewCount: 0, reviewRating: 0, reviewsPerRating: {},
-    latitude: 0, longitude: 0, status: "", description: "", reviewsLink: "",
-    thumbnail: "", timezone: "", priceRange: "", dataId: "", streetViewUrl: "",
-    placeId: "", images: [], reservations: [], orderOnline: [],
-    menu: { link: "", source: "" }, owner: { id: "", name: "", link: "" },
+    id: "",
+    link: "",
+    cid: "",
+    title: "",
+    categories: [],
+    category: "",
+    address: "",
+    openHours: {},
+    popularTimes: {},
+    webSite: "",
+    phone: "",
+    plusCode: "",
+    reviewCount: 0,
+    reviewRating: 0,
+    reviewsPerRating: {},
+    latitude: 0,
+    longitude: 0,
+    status: "",
+    description: "",
+    reviewsLink: "",
+    thumbnail: "",
+    timezone: "",
+    priceRange: "",
+    dataId: "",
+    streetViewUrl: "",
+    placeId: "",
+    images: [],
+    reservations: [],
+    orderOnline: [],
+    menu: { link: "", source: "" },
+    owner: { id: "", name: "", link: "" },
     completeAddress: { borough: "", street: "", city: "", postalCode: "", state: "", country: "" },
-    creditCardsAccepted: [], about: [], userReviews: [], userReviewsExtended: [], emails: [],
-    websitePhones: [], socials: [], websiteDescription: "",
-    people: [], phoneType: "unknown", subRatings: [],
+    creditCardsAccepted: [],
+    about: [],
+    userReviews: [],
+    userReviewsExtended: [],
+    emails: [],
+    websitePhones: [],
+    socials: [],
+    websiteDescription: "",
+    people: [],
+    phoneType: "unknown",
+    subRatings: [],
   };
 }
 
@@ -568,8 +672,13 @@ function getHours(darray: unknown[]): Record<string, string[]> {
 function getPopularTimes(darray: unknown[]): Record<string, Record<number, number>> {
   const items = digArr(darray, 84, 0);
   const dayNames: Record<number, string> = {
-    1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday",
-    5: "Friday", 6: "Saturday", 7: "Sunday",
+    1: "Monday",
+    2: "Tuesday",
+    3: "Wednesday",
+    4: "Thursday",
+    5: "Friday",
+    6: "Saturday",
+    7: "Sunday",
   };
   const result: Record<string, Record<number, number>> = {};
 
@@ -645,8 +754,7 @@ function getSubRatings(darray: unknown[]): SubRating[] {
       const category = digStr(item, 0);
       if (!category || typeof category !== "string") continue;
       // Rating may live at several offsets depending on the shape.
-      const rating =
-        digNum(item, 1) || digNum(item, 2, 0) || digNum(item, 1, 0) || digNum(item, 2);
+      const rating = digNum(item, 1) || digNum(item, 2, 0) || digNum(item, 1, 0) || digNum(item, 2);
       if (rating > 0 && rating <= 5) push(category, rating);
     }
     if (result.length > 0) break;

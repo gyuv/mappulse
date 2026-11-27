@@ -9,10 +9,7 @@ import { SettingsView } from "@/views/settings-view";
 
 function Shell() {
   const [view, setView] = useState<View>("dashboard");
-  const isMac = useMemo(
-    () => /Mac|iP(hone|ad|od)/.test(navigator.platform),
-    []
-  );
+  const isMac = useMemo(() => /Mac|iP(hone|ad|od)/.test(navigator.platform), []);
 
   // Flag the platform so CSS can compensate for macOS traffic lights.
   useEffect(() => {

@@ -1,7 +1,12 @@
 import http from "http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { enrichWebsiteHttp } from "./http-enrich";
-import { decodeCfEmail, deobfuscateEmails, extractFromHtml, looksLikeJsShell } from "./site-extract";
+import {
+  decodeCfEmail,
+  deobfuscateEmails,
+  extractFromHtml,
+  looksLikeJsShell,
+} from "./site-extract";
 
 function cfEncode(email: string, key = 0x42): string {
   const hex = (n: number) => n.toString(16).padStart(2, "0");
@@ -49,8 +54,12 @@ describe("extractFromHtml", () => {
     );
   });
   it("collects phones, socials, description and site links", () => {
-    expect(x.phones.map((p) => p.replace(/\D/g, ""))).toEqual(expect.arrayContaining(["97145551234", "97145559999"]));
-    expect(x.socials).toEqual(expect.arrayContaining(["https://www.instagram.com/smile.ae", "https://facebook.com/smile"]));
+    expect(x.phones.map((p) => p.replace(/\D/g, ""))).toEqual(
+      expect.arrayContaining(["97145551234", "97145559999"])
+    );
+    expect(x.socials).toEqual(
+      expect.arrayContaining(["https://www.instagram.com/smile.ae", "https://facebook.com/smile"])
+    );
     expect(x.socials.some((s) => s.includes("example.org"))).toBe(false);
     expect(x.description).toBe("Family dental clinic in Dubai Marina.");
     expect(x.contactLinks).toContain("https://smile.ae/contact-us");
@@ -75,7 +84,10 @@ describe("looksLikeJsShell", () => {
       "https://x.com/"
     );
     expect(looksLikeJsShell(shell)).toBe(true);
-    const real = extractFromHtml(`<html><body><p>${"Real content. ".repeat(40)}</p></body></html>`, "https://x.com/");
+    const real = extractFromHtml(
+      `<html><body><p>${"Real content. ".repeat(40)}</p></body></html>`,
+      "https://x.com/"
+    );
     expect(looksLikeJsShell(real)).toBe(false);
   });
 });
@@ -87,10 +99,14 @@ describe("enrichWebsiteHttp (local server)", () => {
     server = http.createServer((req, res) => {
       if (req.url === "/") {
         res.writeHead(200, { "content-type": "text/html" });
-        res.end(`<html><body><p>${"Welcome to our clinic. ".repeat(20)}</p><a href="/contact">Contact</a></body></html>`);
+        res.end(
+          `<html><body><p>${"Welcome to our clinic. ".repeat(20)}</p><a href="/contact">Contact</a></body></html>`
+        );
       } else if (req.url === "/contact") {
         res.writeHead(200, { "content-type": "text/html" });
-        res.end(`<html><body><a href="mailto:hello@clinic.test">mail</a><a href="tel:+442079460958">tel</a></body></html>`);
+        res.end(
+          `<html><body><a href="mailto:hello@clinic.test">mail</a><a href="tel:+442079460958">tel</a></body></html>`
+        );
       } else if (req.url === "/blocked") {
         res.writeHead(403, { "content-type": "text/html", server: "cloudflare" });
         res.end("Attention Required");

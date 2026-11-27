@@ -24,15 +24,15 @@ import { buildSearchUrl, MAX_RESULTS_PER_SEARCH } from "./search-job";
 export type SearchTransportKind = "api" | "page";
 
 export type CellOutcome =
-  | "ok"            // parsed, ≥1 result
-  | "empty"         // parsed, genuinely no businesses in this cell
-  | "consent"       // EU consent wall instead of data
-  | "rate_limited"  // HTTP 429 / 503
-  | "captcha"       // /sorry/, reCAPTCHA, "unusual traffic"
-  | "html"          // some other HTML page instead of JSON
-  | "parse_error"   // looked like data but did not parse (layout change?)
-  | "http_error"    // other non-2xx
-  | "network"       // timeout / connection reset / fetch threw
+  | "ok" // parsed, ≥1 result
+  | "empty" // parsed, genuinely no businesses in this cell
+  | "consent" // EU consent wall instead of data
+  | "rate_limited" // HTTP 429 / 503
+  | "captcha" // /sorry/, reCAPTCHA, "unusual traffic"
+  | "html" // some other HTML page instead of JSON
+  | "parse_error" // looked like data but did not parse (layout change?)
+  | "http_error" // other non-2xx
+  | "network" // timeout / connection reset / fetch threw
   | "cancelled";
 
 /** Outcomes that mean "Google is pushing back on this identity". */
@@ -59,12 +59,15 @@ export interface Classified {
 // ─── Classification (pure, unit-tested) ─────────────────────────────────────
 
 const CONSENT_RE = /consent\.google\.|consent\.youtube\.|<form[^>]+action="[^"]*consent/i;
-const CAPTCHA_RE = /\/sorry\/|unusual traffic|g-recaptcha|google\.com\/recaptcha|automated queries/i;
+const CAPTCHA_RE =
+  /\/sorry\/|unusual traffic|g-recaptcha|google\.com\/recaptcha|automated queries/i;
 
 export function classifySearchResponse(res: RawResponse): Classified {
   const url = res.url ?? "";
-  if (/\/sorry\//.test(url)) return { outcome: "captcha", entries: [], detail: "redirected to /sorry/" };
-  if (/consent\.google\./.test(url)) return { outcome: "consent", entries: [], detail: "redirected to consent" };
+  if (/\/sorry\//.test(url))
+    return { outcome: "captcha", entries: [], detail: "redirected to /sorry/" };
+  if (/consent\.google\./.test(url))
+    return { outcome: "consent", entries: [], detail: "redirected to consent" };
 
   if (res.status === 429 || res.status === 503) {
     return { outcome: "rate_limited", entries: [], detail: `HTTP ${res.status}` };
@@ -75,8 +78,10 @@ export function classifySearchResponse(res: RawResponse): Classified {
   const trimmed = head.trimStart();
   const looksHtml = /^<!doctype|^<html/i.test(trimmed);
 
-  if (CAPTCHA_RE.test(head)) return { outcome: "captcha", entries: [], detail: "captcha markers in body" };
-  if (CONSENT_RE.test(head)) return { outcome: "consent", entries: [], detail: "consent markers in body" };
+  if (CAPTCHA_RE.test(head))
+    return { outcome: "captcha", entries: [], detail: "captcha markers in body" };
+  if (CONSENT_RE.test(head))
+    return { outcome: "consent", entries: [], detail: "consent markers in body" };
   if (res.status < 200 || res.status >= 300) {
     return { outcome: "http_error", entries: [], detail: `HTTP ${res.status}` };
   }
@@ -129,7 +134,11 @@ function parseRetryAfter(v: string | null | undefined): number | undefined {
 }
 
 /** Playwright APIRequestContext transport (the legacy behaviour). */
-export function apiTransport(request: APIRequestContext, page: Page | null, hl: string): SearchTransport {
+export function apiTransport(
+  request: APIRequestContext,
+  page: Page | null,
+  hl: string
+): SearchTransport {
   return {
     kind: "api",
     async warmUp() {
@@ -138,7 +147,11 @@ export function apiTransport(request: APIRequestContext, page: Page | null, hl: 
       if (page) await warmPage(page, hl);
     },
     async get(url, timeoutMs) {
-      const res = await withTimeout(request.get(url, { timeout: timeoutMs }), timeoutMs + 1000, "api request");
+      const res = await withTimeout(
+        request.get(url, { timeout: timeoutMs }),
+        timeoutMs + 1000,
+        "api request"
+      );
       return {
         status: res.status(),
         body: await res.text(),
@@ -202,7 +215,9 @@ export async function warmPage(page: Page, hl: string): Promise<void> {
     // Reject/accept — either sets the consent cookie. Try common labels first,
     // then any submit button inside the consent form.
     const clicked = await page
-      .locator('button:has-text("Reject all"), button:has-text("Accept all"), form[action*="consent"] button')
+      .locator(
+        'button:has-text("Reject all"), button:has-text("Accept all"), form[action*="consent"] button'
+      )
       .first()
       .click({ timeout: 5000 })
       .then(() => true)
@@ -271,7 +286,10 @@ function jitter(ms: number): number {
   return Math.round(ms * (0.8 + Math.random() * 0.4));
 }
 
-export async function searchCell(transport: SearchTransport, o: CellSearchOptions): Promise<CellSearchResult> {
+export async function searchCell(
+  transport: SearchTransport,
+  o: CellSearchOptions
+): Promise<CellSearchResult> {
   const timeoutMs = o.timeoutMs ?? 30000;
   const maxRetries = o.maxRetries ?? 3;
   const blockCooldown = o.blockCooldownMs ?? 60000;
@@ -300,7 +318,11 @@ export async function searchCell(transport: SearchTransport, o: CellSearchOption
       res = await transport.get(url, timeoutMs);
       cls = classifySearchResponse(res);
     } catch (err) {
-      cls = { outcome: "network", entries: [], detail: err instanceof Error ? err.message : String(err) };
+      cls = {
+        outcome: "network",
+        entries: [],
+        detail: err instanceof Error ? err.message : String(err),
+      };
     }
     attempts.push({
       attempt,
@@ -329,9 +351,10 @@ export async function searchCell(transport: SearchTransport, o: CellSearchOption
         await transport.warmUp().catch(() => {});
         break;
       case "rate_limited": {
-        const ms = res?.retryAfterSec != null
-          ? Math.min(res.retryAfterSec * 1000, 10 * 60_000)
-          : jitter(Math.min(5000 * 2 ** (attempt - 1), 60_000));
+        const ms =
+          res?.retryAfterSec != null
+            ? Math.min(res.retryAfterSec * 1000, 10 * 60_000)
+            : jitter(Math.min(5000 * 2 ** (attempt - 1), 60_000));
         o.onWait?.(ms, cls.outcome);
         await sleep(ms, o.signal);
         break;

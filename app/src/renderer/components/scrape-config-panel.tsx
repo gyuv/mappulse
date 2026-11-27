@@ -4,11 +4,7 @@ import { computeGridCellCount } from "@/components/grid-overlay";
 import { ProxyIndicator } from "@/components/proxy-indicator";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -83,10 +79,38 @@ const STRATEGY_OPTIONS: {
   depth: number;
   fastMode: boolean;
 }[] = [
-  { value: "quick", label: "Quick", description: "Fastest — fewer results, basic fields", zoom: 14, depth: 3, fastMode: true },
-  { value: "standard", label: "Standard", description: "Balanced coverage and speed", zoom: 15, depth: 10, fastMode: false },
-  { value: "detailed", label: "Detailed", description: "Thorough — denser grid, deeper scroll", zoom: 16, depth: 20, fastMode: false },
-  { value: "deep", label: "Deep", description: "Maximum coverage — densest grid, slowest", zoom: 17, depth: 40, fastMode: false },
+  {
+    value: "quick",
+    label: "Quick",
+    description: "Fastest — fewer results, basic fields",
+    zoom: 14,
+    depth: 3,
+    fastMode: true,
+  },
+  {
+    value: "standard",
+    label: "Standard",
+    description: "Balanced coverage and speed",
+    zoom: 15,
+    depth: 10,
+    fastMode: false,
+  },
+  {
+    value: "detailed",
+    label: "Detailed",
+    description: "Thorough — denser grid, deeper scroll",
+    zoom: 16,
+    depth: 20,
+    fastMode: false,
+  },
+  {
+    value: "deep",
+    label: "Deep",
+    description: "Maximum coverage — densest grid, slowest",
+    zoom: 17,
+    depth: 40,
+    fastMode: false,
+  },
 ];
 
 interface ScrapeConfigPanelProps {
@@ -141,7 +165,13 @@ function Section({
   );
 }
 
-export function ScrapeConfigPanel({ form, onChange, onSubmit, starting, running }: ScrapeConfigPanelProps) {
+export function ScrapeConfigPanel({
+  form,
+  onChange,
+  onSubmit,
+  starting,
+  running,
+}: ScrapeConfigPanelProps) {
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     onSubmit();
@@ -162,7 +192,10 @@ export function ScrapeConfigPanel({ form, onChange, onSubmit, starting, running 
   // Conservative yield: 2–10 unique leads per grid search after dedup & radius filter.
   const estLow = Math.round(totalSearches * 2);
   const estHigh = Math.round(totalSearches * 10);
-  const coverageLabel = estHigh > 20000 ? `~${(estLow / 1000).toFixed(0)}k–${(estHigh / 1000).toFixed(0)}k` : `~${estLow.toLocaleString()}–${estHigh.toLocaleString()}`;
+  const coverageLabel =
+    estHigh > 20000
+      ? `~${(estLow / 1000).toFixed(0)}k–${(estHigh / 1000).toFixed(0)}k`
+      : `~${estLow.toLocaleString()}–${estHigh.toLocaleString()}`;
 
   return (
     <form
@@ -206,7 +239,9 @@ export function ScrapeConfigPanel({ form, onChange, onSubmit, starting, running 
             </p>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="job-name" className="text-xs">Job Name</Label>
+            <Label htmlFor="job-name" className="text-xs">
+              Job Name
+            </Label>
             <Input
               id="job-name"
               placeholder="e.g. Dubai Restaurants"
@@ -216,7 +251,9 @@ export function ScrapeConfigPanel({ form, onChange, onSubmit, starting, running 
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="job-keywords" className="text-xs">Keywords (one per line)</Label>
+            <Label htmlFor="job-keywords" className="text-xs">
+              Keywords (one per line)
+            </Label>
             <Textarea
               id="job-keywords"
               rows={4}
@@ -226,9 +263,9 @@ export function ScrapeConfigPanel({ form, onChange, onSubmit, starting, running 
               className="text-xs"
             />
             <Hint>
-              Use multiple keyword variations for maximum coverage — e.g. "IT companies",
-              "software companies", "tech startups", "SaaS companies". Each keyword runs its
-              own full grid pass; duplicates are removed automatically.
+              Use multiple keyword variations for maximum coverage — e.g. "IT companies", "software
+              companies", "tech startups", "SaaS companies". Each keyword runs its own full grid
+              pass; duplicates are removed automatically.
             </Hint>
           </div>
           <div className="space-y-1.5">
@@ -253,7 +290,9 @@ export function ScrapeConfigPanel({ form, onChange, onSubmit, starting, running 
         <Section title="Location & Radius" icon={<Globe className="h-3.5 w-3.5" />}>
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1.5">
-              <Label htmlFor="lat" className="text-xs">Latitude</Label>
+              <Label htmlFor="lat" className="text-xs">
+                Latitude
+              </Label>
               <Input
                 id="lat"
                 type="number"
@@ -264,7 +303,9 @@ export function ScrapeConfigPanel({ form, onChange, onSubmit, starting, running 
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="lon" className="text-xs">Longitude</Label>
+              <Label htmlFor="lon" className="text-xs">
+                Longitude
+              </Label>
               <Input
                 id="lon"
                 type="number"
@@ -289,14 +330,15 @@ export function ScrapeConfigPanel({ form, onChange, onSubmit, starting, running 
             />
             {form.radius >= 20000 && (
               <Hint tone="warn">
-                Large radius detected. For a city-wide scrape, pair this with the "Deep"
-                strategy and increase Max Job Time to 30–60 min so the grid has time to
-                cover every cell.
+                Large radius detected. For a city-wide scrape, pair this with the "Deep" strategy
+                and increase Max Job Time to 30–60 min so the grid has time to cover every cell.
               </Hint>
             )}
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="zoom" className="text-xs">Zoom Level (0–21)</Label>
+            <Label htmlFor="zoom" className="text-xs">
+              Zoom Level (0–21)
+            </Label>
             <Input
               id="zoom"
               type="number"
@@ -325,8 +367,12 @@ export function ScrapeConfigPanel({ form, onChange, onSubmit, starting, running 
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="api" className="text-xs">Standard (direct request)</SelectItem>
-                <SelectItem value="page" className="text-xs">Browser fetch (real Chrome fingerprint, experimental)</SelectItem>
+                <SelectItem value="api" className="text-xs">
+                  Standard (direct request)
+                </SelectItem>
+                <SelectItem value="page" className="text-xs">
+                  Browser fetch (real Chrome fingerprint, experimental)
+                </SelectItem>
               </SelectContent>
             </Select>
             <Hint>Getting blocked or empty results? Try "Browser fetch" and compare.</Hint>
@@ -337,7 +383,9 @@ export function ScrapeConfigPanel({ form, onChange, onSubmit, starting, running 
               checked={form.fastMode}
               onCheckedChange={(v) => onChange({ fastMode: v === true })}
             />
-            <Label htmlFor="fastmode" className="text-xs font-normal">Fast Mode (reduced data)</Label>
+            <Label htmlFor="fastmode" className="text-xs font-normal">
+              Fast Mode (reduced data)
+            </Label>
           </div>
           <div className="flex items-center gap-2">
             <Checkbox
@@ -345,7 +393,9 @@ export function ScrapeConfigPanel({ form, onChange, onSubmit, starting, running 
               checked={form.email}
               onCheckedChange={(v) => onChange({ email: v === true })}
             />
-            <Label htmlFor="email" className="text-xs font-normal">Enrich from websites (emails, phones, socials)</Label>
+            <Label htmlFor="email" className="text-xs font-normal">
+              Enrich from websites (emails, phones, socials)
+            </Label>
           </div>
           <div className="flex items-center gap-2">
             <Checkbox
@@ -364,12 +414,16 @@ export function ScrapeConfigPanel({ form, onChange, onSubmit, starting, running 
                 checked={form.monitorReviews}
                 onCheckedChange={(v) => onChange({ monitorReviews: v === true })}
               />
-              <Label htmlFor="monitor-reviews" className="text-xs font-normal">Monitor reviews (track changes across runs)</Label>
+              <Label htmlFor="monitor-reviews" className="text-xs font-normal">
+                Monitor reviews (track changes across runs)
+              </Label>
             </div>
             {form.monitorReviews && (
               <div className="grid grid-cols-2 gap-2 pl-6">
                 <div className="space-y-1.5">
-                  <Label htmlFor="reviews-after" className="text-xs">After</Label>
+                  <Label htmlFor="reviews-after" className="text-xs">
+                    After
+                  </Label>
                   <Input
                     id="reviews-after"
                     type="date"
@@ -379,7 +433,9 @@ export function ScrapeConfigPanel({ form, onChange, onSubmit, starting, running 
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="reviews-before" className="text-xs">Before</Label>
+                  <Label htmlFor="reviews-before" className="text-xs">
+                    Before
+                  </Label>
                   <Input
                     id="reviews-before"
                     type="date"
@@ -393,7 +449,9 @@ export function ScrapeConfigPanel({ form, onChange, onSubmit, starting, running 
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1.5">
-              <Label htmlFor="depth" className="text-xs">Scroll Depth</Label>
+              <Label htmlFor="depth" className="text-xs">
+                Scroll Depth
+              </Label>
               <Input
                 id="depth"
                 type="number"
@@ -404,7 +462,9 @@ export function ScrapeConfigPanel({ form, onChange, onSubmit, starting, running 
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="maxtime" className="text-xs">Max Job Time</Label>
+              <Label htmlFor="maxtime" className="text-xs">
+                Max Job Time
+              </Label>
               <Input
                 id="maxtime"
                 value={form.maxTime}
@@ -414,12 +474,14 @@ export function ScrapeConfigPanel({ form, onChange, onSubmit, starting, running 
             </div>
           </div>
           <Hint>
-            Google caps each search at ~100 results. The engine works around this by
-            splitting your radius into a grid of cells (up to 1,200 searches). Give it
-            enough time: 10 min ≈ 2–3k leads, 30 min ≈ 8–10k, 60 min ≈ 15k+.
+            Google caps each search at ~100 results. The engine works around this by splitting your
+            radius into a grid of cells (up to 1,200 searches). Give it enough time: 10 min ≈ 2–3k
+            leads, 30 min ≈ 8–10k, 60 min ≈ 15k+.
           </Hint>
           <div className="space-y-1.5">
-            <Label htmlFor="delay" className="text-xs">Delay between searches (sec)</Label>
+            <Label htmlFor="delay" className="text-xs">
+              Delay between searches (sec)
+            </Label>
             <Input
               id="delay"
               type="number"
@@ -439,7 +501,9 @@ export function ScrapeConfigPanel({ form, onChange, onSubmit, starting, running 
 
         <Section title="Proxies" defaultOpen={false}>
           <div className="space-y-1.5">
-            <Label htmlFor="proxies" className="text-xs">Proxy list (one per line)</Label>
+            <Label htmlFor="proxies" className="text-xs">
+              Proxy list (one per line)
+            </Label>
             <Textarea
               id="proxies"
               rows={3}
@@ -450,9 +514,9 @@ export function ScrapeConfigPanel({ form, onChange, onSubmit, starting, running 
             />
             <ProxyIndicator proxyText={form.proxies} />
             <Hint>
-              Long scrapes (15+ min) can trigger Google rate-limiting. Rotating residential
-              proxies keep the grid running without blocks. Proxies are health-checked
-              before the job starts.
+              Long scrapes (15+ min) can trigger Google rate-limiting. Rotating residential proxies
+              keep the grid running without blocks. Proxies are health-checked before the job
+              starts.
             </Hint>
           </div>
         </Section>

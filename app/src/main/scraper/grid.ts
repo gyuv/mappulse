@@ -65,7 +65,8 @@ export function boundingBoxFromCenter(lat: number, lon: number, radiusM: number)
  * where Google's viewport-based ranking shifts results between searches.
  */
 export function cellSizeKmForZoom(lat: number, zoom: number): number {
-  const metersPerPixel = (METERS_PER_PIXEL_ZOOM0 * Math.cos((lat * Math.PI) / 180)) / Math.pow(2, zoom);
+  const metersPerPixel =
+    (METERS_PER_PIXEL_ZOOM0 * Math.cos((lat * Math.PI) / 180)) / Math.pow(2, zoom);
   const viewportWidthKm = (VIEWPORT_W * metersPerPixel) / 1000;
   return Math.max(0.2, viewportWidthKm * 0.6);
 }
@@ -94,7 +95,11 @@ export function generateCells(bbox: BoundingBox, cellSizeKm: number): GridCell[]
  * below `maxCells`. Keeps runtime bounded for very large radii while still
  * covering the whole area.
  */
-export function generateCellsCapped(bbox: BoundingBox, cellSizeKm: number, maxCells: number): GridCell[] {
+export function generateCellsCapped(
+  bbox: BoundingBox,
+  cellSizeKm: number,
+  maxCells: number
+): GridCell[] {
   let size = cellSizeKm;
   let cells = generateCells(bbox, size);
 

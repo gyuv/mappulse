@@ -1,12 +1,4 @@
-import {
-  Check,
-  Download,
-  FolderOpen,
-  Loader2,
-  Moon,
-  RefreshCw,
-  Sun,
-} from "lucide-react";
+import { Check, Download, FolderOpen, Loader2, Moon, RefreshCw, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -87,7 +79,9 @@ export function SettingsView() {
     try {
       await api.openDataFolder();
     } catch (err) {
-      toast.error(`Failed to open data folder: ${err instanceof Error ? err.message : String(err)}`);
+      toast.error(
+        `Failed to open data folder: ${err instanceof Error ? err.message : String(err)}`
+      );
     }
   };
 
@@ -171,7 +165,11 @@ export function SettingsView() {
                   <span className="text-warning">Not installed</span>
                 )}
               </div>
-              <Button size="sm" onClick={() => void installPlaywright()} disabled={pwInstalling || pwInstalled === true}>
+              <Button
+                size="sm"
+                onClick={() => void installPlaywright()}
+                disabled={pwInstalling || pwInstalled === true}
+              >
                 {pwInstalling ? <Loader2 className="animate-spin" /> : <Download />}
                 {pwInstalling ? "Installing…" : "Install Now"}
               </Button>
@@ -182,7 +180,9 @@ export function SettingsView() {
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-sm">Data</CardTitle>
-              <CardDescription className="text-xs">Where your scraped results are stored</CardDescription>
+              <CardDescription className="text-xs">
+                Where your scraped results are stored
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <Button variant="outline" size="sm" onClick={() => void openDataFolder()}>
@@ -232,9 +232,7 @@ export function SettingsView() {
                   Update v{updateVersion} available — downloading automatically…
                 </p>
               )}
-              {updateState === "error" && (
-                <p className="text-xs text-destructive">{updateError}</p>
-              )}
+              {updateState === "error" && <p className="text-xs text-destructive">{updateError}</p>}
             </CardContent>
           </Card>
 
@@ -258,14 +256,21 @@ export function SettingsView() {
                   {selectorHealth.slice(0, 8).map((s) => {
                     const pct = Math.round(s.miss_rate * 100);
                     return (
-                      <div key={s.selector} className="flex items-center justify-between gap-3 text-xs">
+                      <div
+                        key={s.selector}
+                        className="flex items-center justify-between gap-3 text-xs"
+                      >
                         <code className="truncate rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">
                           {s.selector}
                         </code>
                         <span
                           className={cn(
                             "shrink-0 tabular-nums",
-                            pct >= 50 ? "text-destructive" : pct >= 20 ? "text-warning" : "text-muted-foreground"
+                            pct >= 50
+                              ? "text-destructive"
+                              : pct >= 20
+                                ? "text-warning"
+                                : "text-muted-foreground"
                           )}
                         >
                           {pct}% miss · {s.hits + s.misses} seen
@@ -278,9 +283,7 @@ export function SettingsView() {
             </CardContent>
           </Card>
 
-          <p className="pb-2 text-center text-xs text-muted-foreground">
-            MapReach Pro · v2.3.0
-          </p>
+          <p className="pb-2 text-center text-xs text-muted-foreground">MapReach Pro · v2.3.0</p>
         </div>
       </div>
     </div>

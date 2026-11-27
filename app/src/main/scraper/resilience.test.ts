@@ -13,7 +13,9 @@ describe("detectBlockFromUrl", () => {
   });
 
   it("passes normal search and maps URLs", () => {
-    expect(detectBlockFromUrl("https://www.google.com/maps/search/cafes/@25.2,55.2,15z")).toBe("none");
+    expect(detectBlockFromUrl("https://www.google.com/maps/search/cafes/@25.2,55.2,15z")).toBe(
+      "none"
+    );
     expect(detectBlockFromUrl("https://www.google.com/maps/place/Some+Business/")).toBe("none");
     expect(detectBlockFromUrl("about:blank")).toBe("none");
   });

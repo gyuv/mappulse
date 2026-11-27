@@ -87,21 +87,35 @@ export class ReviewStore {
         const text = review.description || "";
         const rating = review.rating || 0;
         const existing = get.get(reviewId, placeRef) as
-          | { rating: number; text: string }
-          | undefined;
+          { rating: number; text: string } | undefined;
 
         if (!existing) {
           insert.run(
-            reviewId, placeRef, review.name || "", rating, text,
-            review.language || "", JSON.stringify(review.images || []),
-            review.when || "", jobId, jobId, now, now
+            reviewId,
+            placeRef,
+            review.name || "",
+            rating,
+            text,
+            review.language || "",
+            JSON.stringify(review.images || []),
+            review.when || "",
+            jobId,
+            jobId,
+            now,
+            now
           );
           result.added++;
         } else if (existing.rating !== rating || existing.text !== text) {
           markUpdated.run(
-            rating, text, review.language || "",
-            JSON.stringify(review.images || []), review.when || "",
-            jobId, now, reviewId, placeRef
+            rating,
+            text,
+            review.language || "",
+            JSON.stringify(review.images || []),
+            review.when || "",
+            jobId,
+            now,
+            reviewId,
+            placeRef
           );
           result.updated++;
         } else {

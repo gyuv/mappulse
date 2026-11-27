@@ -41,7 +41,12 @@ import {
   type SearchTransport,
   type SearchTransportKind,
 } from "./scraper/cell-search";
-import { boundingBoxFromCenter, cellSizeKmForZoom, clipAndOrderCells, generateCellsCapped } from "./scraper/grid";
+import {
+  boundingBoxFromCenter,
+  cellSizeKmForZoom,
+  clipAndOrderCells,
+  generateCellsCapped,
+} from "./scraper/grid";
 import { summarizeTiles, type TileLogRecord } from "./scraper/tile-log";
 
 function arg(name: string, def?: string): string | undefined {
@@ -56,21 +61,26 @@ async function main(): Promise<void> {
   const lat = Number(arg("lat"));
   const lon = Number(arg("lon"));
   if (!keyword || !Number.isFinite(lat) || !Number.isFinite(lon)) {
-    console.error('Usage: npm run probe -- --keyword "dentist" --lat 25.08 --lon 55.14 [--radius 2000] [--tiles 20] [--transport both|api|page] [--delay 1500] [--proxy URL] [--headed]');
+    console.error(
+      'Usage: npm run probe -- --keyword "dentist" --lat 25.08 --lon 55.14 [--radius 2000] [--tiles 20] [--transport both|api|page] [--delay 1500] [--proxy URL] [--headed]'
+    );
     process.exit(2);
   }
   const radius = Number(arg("radius", "2000"));
   const maxTiles = Number(arg("tiles", "20"));
   const delayMs = Number(arg("delay", "1500"));
   const hl = arg("hl", "en")!;
-  const which = (arg("transport", "both") as "both" | SearchTransportKind);
+  const which = arg("transport", "both") as "both" | SearchTransportKind;
   const kinds: SearchTransportKind[] = which === "both" ? ["api", "page"] : [which];
   const zoom = 16;
 
   const cellSize = cellSizeKmForZoom(lat, zoom);
   const cells = clipAndOrderCells(
     generateCellsCapped(boundingBoxFromCenter(lat, lon, radius), cellSize, 2000),
-    lat, lon, radius, cellSize
+    lat,
+    lon,
+    radius,
+    cellSize
   ).slice(0, maxTiles);
 
   const forced = arg("browser") as BrowserFlavor | undefined;
@@ -89,7 +99,10 @@ async function main(): Promise<void> {
     const page = await ctx.newPage();
     const t = kind === "page" ? pageTransport(page, hl) : apiTransport(ctx.request, page, hl);
     process.stdout.write(`warming ${kind}… `);
-    await t.warmUp().then(() => console.log("ok"), (e) => console.log(`failed: ${e instanceof Error ? e.message : e}`));
+    await t.warmUp().then(
+      () => console.log("ok"),
+      (e) => console.log(`failed: ${e instanceof Error ? e.message : e}`)
+    );
     transports.set(kind, t);
 
     if (arg("fingerprint") === "true") {
@@ -116,7 +129,9 @@ async function main(): Promise<void> {
   // gzip-level-6 of the decoded body is a close, slightly pessimistic proxy.
   const gzipTotals: Record<SearchTransportKind, number> = { api: 0, page: 0 };
 
-  console.log(`\n${cells.length} tiles · "${keyword}" @ ${lat},${lon} r=${radius}m · ${kinds.join(" vs ")} · delay ${delayMs}ms\n`);
+  console.log(
+    `\n${cells.length} tiles · "${keyword}" @ ${lat},${lon} r=${radius}m · ${kinds.join(" vs ")} · delay ${delayMs}ms\n`
+  );
   console.log("tile  transport  outcome        http   results  bytes     ~gzip    ms");
 
   for (let i = 0; i < cells.length; i++) {
@@ -128,23 +143,41 @@ async function main(): Promise<void> {
     const kind = active[i % active.length]!;
     const cell = cells[i]!;
     const res = await searchCell(transports.get(kind)!, {
-      keyword, lat: cell.lat, lon: cell.lon, zoom, hl, maxRetries: 0, timeoutMs: 20000, measureGzip: true,
+      keyword,
+      lat: cell.lat,
+      lon: cell.lon,
+      zoom,
+      hl,
+      maxRetries: 0,
+      timeoutMs: 20000,
+      measureGzip: true,
     });
     const a = res.attempts[0]!;
     const gz = a.gzipBytes ?? 0;
     gzipTotals[kind] += gz;
     const rec: TileLogRecord = {
-      ts: new Date().toISOString(), jobId: "probe", keyword, tile: i + 1, phase: "base", depth: 0,
-      lat: cell.lat, lon: cell.lon, zoom, transport: kind, outcome: res.outcome,
-      results: res.entries.length, newResults: res.entries.length, attempts: res.attempts,
+      ts: new Date().toISOString(),
+      jobId: "probe",
+      keyword,
+      tile: i + 1,
+      phase: "base",
+      depth: 0,
+      lat: cell.lat,
+      lon: cell.lon,
+      zoom,
+      transport: kind,
+      outcome: res.outcome,
+      results: res.entries.length,
+      newResults: res.entries.length,
+      attempts: res.attempts,
       failureSample: res.failureSample?.slice(0, 500),
     };
     records[kind].push(rec);
     fs.appendFileSync(outFile, JSON.stringify(rec) + "\n");
     console.log(
       `${String(i + 1).padStart(4)}  ${kind.padEnd(9)}  ${res.outcome.padEnd(13)}  ${String(a.status).padStart(4)}  ` +
-      `${String(res.entries.length).padStart(7)}  ${String(a.bytes).padStart(7)}  ${String(gz).padStart(7)}  ${String(a.latencyMs).padStart(5)}` +
-      (a.detail ? `  ${a.detail.slice(0, 60)}` : "")
+        `${String(res.entries.length).padStart(7)}  ${String(a.bytes).padStart(7)}  ${String(gz).padStart(7)}  ${String(a.latencyMs).padStart(5)}` +
+        (a.detail ? `  ${a.detail.slice(0, 60)}` : "")
     );
 
     if (BLOCK_OUTCOMES.has(res.outcome)) {
@@ -164,9 +197,9 @@ async function main(): Promise<void> {
     const results = records[kind].reduce((n, r) => n + r.results, 0);
     console.log(
       `${kind.padEnd(5)} tiles ${s.tiles}  outcomes ${JSON.stringify(s.byOutcome)}  ` +
-      `first block at tile ${s.firstBlockAtTile ?? "never"}  results ${results}  ` +
-      `avg ${s.avgLatencyMs}ms  ${(s.bytes / 1024).toFixed(0)} KB decoded, ` +
-      `~${(gzipTotals[kind] / 1024).toFixed(0)} KB gzip-estimated (≈ proxy-billed bytes)`
+        `first block at tile ${s.firstBlockAtTile ?? "never"}  results ${results}  ` +
+        `avg ${s.avgLatencyMs}ms  ${(s.bytes / 1024).toFixed(0)} KB decoded, ` +
+        `~${(gzipTotals[kind] / 1024).toFixed(0)} KB gzip-estimated (≈ proxy-billed bytes)`
     );
   }
   console.log(`\nPer-tile log: ${outFile}`);
