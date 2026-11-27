@@ -251,12 +251,40 @@ export function entryFromJson(raw: string, reviewCountOnly = false): Entry {
   const darray = jd[6];
   if (!Array.isArray(darray)) throw new Error("Invalid JSON: darray not found");
 
+  const entry = entryFromPlaceArray(darray, reviewCountOnly);
+  entry.cid = digStr(jd, 25, 3, 0, 13, 0, 0, 1) || entry.cid;
+  return entry;
+}
+
+/** CID (decimal) from a feature id "0x…:0x…" — it is the second half in base 10. */
+export function cidFromDataId(dataId: string): string {
+  const parts = dataId.split(":");
+  if (parts.length !== 2 || !/^0x[0-9a-f]+$/i.test(parts[1]!)) return "";
+  try {
+    return BigInt(parts[1]!).toString(10);
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Parse Google's place array. The place page (APP_INITIALIZATION_STATE →
+ * jd[6]) and each search result (item[14]) use the SAME structure, so a
+ * search response already carries almost every field the place page has
+ * (verified: 37/43 identical; the place page only adds review snippets,
+ * reviews-per-rating, owner, thumbnail, plus code). That lets us skip the
+ * ~4.5 s browser visit per place for normal lead scraping.
+ */
+export function entryFromPlaceArray(darray: any[], reviewCountOnly = false): Entry {
   const entry = emptyEntry();
   entry.reviewCount = Math.floor(digNum(darray, 4, 8));
 
   if (reviewCountOnly) return entry;
 
-  entry.link = digStr(darray, 27);
+  entry.id = digStr(darray, 0);
+  entry.dataId = digStr(darray, 10);
+  entry.link = digStr(darray, 27) || linkFromDataId(entry.dataId);
+  entry.cid = cidFromDataId(entry.dataId);
   entry.title = digStr(darray, 11);
 
   const categoriesI = digArr(darray, 13);
@@ -264,9 +292,11 @@ export function entryFromJson(raw: string, reviewCountOnly = false): Entry {
   entry.category = entry.categories[0] || "";
 
   const rawAddr = digStr(darray, 18);
-  entry.address = rawAddr.startsWith(entry.title + ",")
-    ? rawAddr.slice(entry.title.length + 1).trim()
-    : rawAddr.trim();
+  entry.address = rawAddr
+    ? rawAddr.startsWith(entry.title + ",")
+      ? rawAddr.slice(entry.title.length + 1).trim()
+      : rawAddr.trim()
+    : digArr(darray, 2).map(String).join(", ");
 
   entry.openHours = getHours(darray);
   entry.popularTimes = getPopularTimes(darray);
@@ -276,14 +306,12 @@ export function entryFromJson(raw: string, reviewCountOnly = false): Entry {
   entry.reviewRating = digNum(darray, 4, 7);
   entry.latitude = digNum(darray, 9, 2);
   entry.longitude = digNum(darray, 9, 3);
-  entry.cid = digStr(jd, 25, 3, 0, 13, 0, 0, 1);
   entry.status = digStr(darray, 34, 4, 4) || digStr(darray, 88, 0);
   entry.description = digStr(darray, 32, 1, 1);
   entry.reviewsLink = digStr(darray, 4, 3, 0);
   entry.thumbnail = digStr(darray, 72, 0, 1, 6, 0);
   entry.timezone = digStr(darray, 30);
   entry.priceRange = digStr(darray, 4, 2);
-  entry.dataId = digStr(darray, 10);
   entry.placeId = digStr(darray, 78);
 
   // Images
@@ -384,27 +412,8 @@ export function parseSearchResults(raw: string): Entry[] {
     const business = digArr(arr, 14);
     if (business.length === 0) continue;
 
-    const entry = emptyEntry();
-    entry.id = digStr(business, 0);
-    entry.title = digStr(business, 11);
-    entry.categories = digArr(business, 13).map(String);
-    entry.category = entry.categories[0] || "";
-    entry.webSite = digStr(business, 7, 0);
-    entry.reviewRating = digNum(business, 4, 7);
-    entry.reviewCount = Math.floor(digNum(business, 4, 8));
-
-    const fullAddress = digArr(business, 2);
-    entry.address = fullAddress.map(String).join(", ");
-
-    entry.latitude = digNum(business, 9, 2);
-    entry.longitude = digNum(business, 9, 3);
-    entry.phone = digStr(business, 178, 0, 0).replace(/ /g, "");
-    entry.openHours = getHours(business);
-    entry.status = digStr(business, 34, 4, 4);
-    entry.timezone = digStr(business, 30);
-    entry.dataId = digStr(business, 10);
-    entry.link = linkFromDataId(entry.dataId);
-
+    const entry = entryFromPlaceArray(business);
+    entry.phone = entry.phone.replace(/ /g, "");
     entries.push(entry);
   }
 

@@ -33,7 +33,7 @@ const PAGE_TIMEOUT = 12_000;
 /** Max internal pages to crawl beyond the homepage. */
 const MAX_SUBPAGES = 3;
 
-const EMAIL_REGEX =
+export const EMAIL_REGEX =
   /[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*/g;
 
 /**
@@ -42,7 +42,7 @@ const EMAIL_REGEX =
  * Allows single-digit groups (e.g. the "4" in "+971 4 888 8888", common for
  * Gulf-region numbers). Final digit-count validation (7–15) filters noise.
  */
-const PHONE_REGEX =
+export const PHONE_REGEX =
   /(?:\+\d{1,3}[\s.-]?)?(?:\(\d{1,4}\)[\s.-]?)?\d{1,4}(?:[\s.-]\d{1,4}){1,4}/g;
 
 const EXCLUDED_EMAIL_DOMAINS = [
@@ -51,14 +51,14 @@ const EXCLUDED_EMAIL_DOMAINS = [
   "webpkgcache.com", "googletagmanager.com", "googleapis.com",
 ];
 
-const SOCIAL_DOMAINS = [
+export const SOCIAL_DOMAINS = [
   "facebook.com", "instagram.com", "linkedin.com", "twitter.com", "x.com",
   "wa.me", "whatsapp.com", "youtube.com", "tiktok.com", "pinterest.com",
   "snapchat.com", "yelp.com", "tripadvisor.com",
 ];
 
 /** Path fragments that indicate a page likely contains contact info. */
-const CONTACT_PATH_HINTS = [
+export const CONTACT_PATH_HINTS = [
   "contact", "contacto", "kontakt", "contatto", "contato",
   "about", "about-us", "company",
   "imprint", "impressum", "legal", "footer", "get-in-touch", "reach-us",
@@ -68,14 +68,14 @@ const CONTACT_PATH_HINTS = [
 ];
 
 /** Path fragments that indicate a page likely lists team members. */
-const PEOPLE_PATH_HINTS = [
+export const PEOPLE_PATH_HINTS = [
   "team", "staff", "people", "leadership", "about", "company", "founders",
 ];
 
 /** Max team pages to visit beyond the homepage. */
 const MAX_PEOPLE_PAGES = 2;
 /** Max people kept per lead (keeps CSV cells manageable). */
-const MAX_PEOPLE = 5;
+export const MAX_PEOPLE = 5;
 
 /**
  * Job-title keywords used to recognise decision-makers. Multi-word titles
@@ -612,7 +612,7 @@ export function classifyPhoneType(phone: string): PhoneType {
 
 // ─── Validation & normalization ───────────────────────────────────────────────
 
-function dedupeValidEmails(raw: string[]): string[] {
+export function dedupeValidEmails(raw: string[]): string[] {
   const seen = new Set<string>();
   const result: string[] = [];
 
@@ -646,7 +646,7 @@ function dedupeValidEmails(raw: string[]): string[] {
   return result;
 }
 
-function dedupePhones(raw: string[]): string[] {
+export function dedupePhones(raw: string[]): string[] {
   const seen = new Set<string>();
   const result: string[] = [];
 
@@ -674,7 +674,7 @@ function dedupePhones(raw: string[]): string[] {
 /**
  * Normalize a website URL: handle Google redirect URLs, add protocol if missing.
  */
-function normalizeUrl(raw: string): string {
+export function normalizeUrl(raw: string): string {
   if (!raw) return "";
 
   let url = raw.trim();
