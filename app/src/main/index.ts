@@ -11,6 +11,26 @@ const log = moduleLogger("main");
 
 let mainWindow: BrowserWindow | null = null;
 
+/**
+ * Strict CSP for the packaged app. The Vite dev server needs an inline
+ * React Fast Refresh preamble and a WebSocket for HMR; without these the
+ * dev window stays blank, so they are allowed in development only.
+ */
+function contentSecurityPolicy(dev: boolean): string {
+  const script = dev ? "script-src 'self' 'unsafe-inline'" : "script-src 'self'";
+  const connect = dev
+    ? "connect-src 'self' https://nominatim.openstreetmap.org ws://localhost:5173 http://localhost:5173"
+    : "connect-src 'self' https://nominatim.openstreetmap.org";
+  return [
+    "default-src 'self'",
+    script,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: https://*.tile.openstreetmap.org",
+    connect,
+    "font-src 'self' data:",
+  ].join("; ");
+}
+
 function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1200,
@@ -33,14 +53,11 @@ function createWindow(): void {
     callback({
       responseHeaders: {
         ...details.responseHeaders,
-        "Content-Security-Policy": [
-          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.tile.openstreetmap.org; connect-src 'self' https://nominatim.openstreetmap.org; font-src 'self' data:",
-        ],
+        "Content-Security-Policy": [contentSecurityPolicy(!app.isPackaged)],
       },
     });
   });
 
-  // Open external links in default browser
   // Open external links in the default browser — web links only, never
   // file:, custom protocol or other schemes a page could abuse.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {

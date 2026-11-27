@@ -113,7 +113,8 @@ describe.skipIf(!nativeAvailable)("GridScanner", () => {
     expect(first.finished).toBe(false);
     const total = store.tiles("job", "dentist").length;
     const doneBefore = store.tiles("job", "dentist").filter((x) => x.status === "ok").length;
-    expect(doneBefore).toBe(3);
+    // The 3rd search was in flight when Pause hit: it is cancelled and stays queued.
+    expect(doneBefore).toBe(2);
 
     const t2 = fakeTransport(({ call }) => ({
       status: 200,
@@ -186,5 +187,18 @@ describe.skipIf(!nativeAvailable)("GridScanner", () => {
     expect(second.finished).toBe(true);
     expect(children()).toHaveLength(4);
     expect(children().every((c) => c.status === "ok" && c.zoom === 18)).toBe(true);
+  });
+
+  it("does not refine a capped tile whose results lie outside it (Google pads with nearby places)", async () => {
+    const store = new ScanStore(":memory:");
+    // Every search returns 100 places — all ~1.5 km away from the tile.
+    const t = fakeTransport(({ lat, lon, call }) => ({
+      status: 200,
+      body: body(lat + 0.014, lon + 0.014, 100, `far${call}`),
+    }));
+    const res = await scanner(store, t, { userZoom: 16, radiusM: 500 }).s.run();
+    expect(res.finished).toBe(true);
+    expect(store.tiles("job", "dentist").filter((x) => x.phase === "refine")).toHaveLength(0);
+    expect(store.getPlan("job", "dentist")?.zoomBump).toBe(0);
   });
 });

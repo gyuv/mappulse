@@ -29,6 +29,8 @@ export interface TileRow {
   status: string;
   results: number;
   newResults: number;
+  /** Results whose coordinates fall inside this tile's own footprint. */
+  inTile: number;
   attempts: number;
   httpStatus: number;
   detail: string | null;
@@ -76,6 +78,7 @@ const SCHEMA = `
     status TEXT NOT NULL DEFAULT 'queued',
     results INTEGER NOT NULL DEFAULT 0,
     new_results INTEGER NOT NULL DEFAULT 0,
+    in_tile INTEGER NOT NULL DEFAULT 0,
     attempts INTEGER NOT NULL DEFAULT 0,
     http_status INTEGER NOT NULL DEFAULT 0,
     detail TEXT,
@@ -120,6 +123,18 @@ export class ScanStore {
     this.db.pragma("journal_mode = WAL");
     this.db.pragma("synchronous = NORMAL");
     this.db.exec(SCHEMA);
+    this.migrate();
+  }
+
+  /** Add columns introduced after the first release of this schema. */
+  private migrate(): void {
+    const cols = new Set(
+      (this.db.prepare("PRAGMA table_info(tiles)").all() as Array<{ name: string }>).map(
+        (c) => c.name
+      )
+    );
+    if (!cols.has("in_tile"))
+      this.db.exec("ALTER TABLE tiles ADD COLUMN in_tile INTEGER NOT NULL DEFAULT 0");
   }
 
   // ─── Plans ──────────────────────────────────────────────────────────────
@@ -203,6 +218,7 @@ export class ScanStore {
       status: r.status as string,
       results: r.results as number,
       newResults: r.new_results as number,
+      inTile: (r.in_tile as number | null) ?? 0,
       attempts: r.attempts as number,
       httpStatus: r.http_status as number,
       detail: (r.detail as string | null) ?? null,
@@ -214,11 +230,11 @@ export class ScanStore {
     this.db
       .prepare(
         `INSERT INTO tiles (job_id, keyword, tile, parent, phase, depth, lat, lon, zoom, size_km, status,
-           results, new_results, attempts, http_status, detail, updated_at)
+           results, new_results, in_tile, attempts, http_status, detail, updated_at)
          VALUES (@jobId, @keyword, @tile, @parent, @phase, @depth, @lat, @lon, @zoom, @sizeKm, @status,
-           @results, @newResults, @attempts, @httpStatus, @detail, @now)
+           @results, @newResults, @inTile, @attempts, @httpStatus, @detail, @now)
          ON CONFLICT (job_id, keyword, tile) DO UPDATE SET status = excluded.status, results = excluded.results,
-           new_results = excluded.new_results, attempts = tiles.attempts + excluded.attempts,
+           new_results = excluded.new_results, in_tile = excluded.in_tile, attempts = tiles.attempts + excluded.attempts,
            http_status = excluded.http_status, detail = excluded.detail, updated_at = excluded.updated_at`
       )
       .run({ jobId, ...t, now: new Date().toISOString() });

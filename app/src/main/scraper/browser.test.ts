@@ -56,3 +56,29 @@ describe("systemChromePaths", () => {
     expect(systemChromePaths("linux")).toContain("/usr/bin/google-chrome");
   });
 });
+
+describe("BrowserLaunchError", () => {
+  it("says 'install Chrome' only when every browser is missing", async () => {
+    const { BrowserLaunchError } = await import("./browser");
+    const missing = new BrowserLaunchError([
+      { flavor: "system-chrome", message: "Executable doesn't exist at /x", missing: true },
+      { flavor: "headless-shell", message: "Executable doesn't exist at /y", missing: true },
+    ]);
+    expect(missing.allMissing).toBe(true);
+    expect(missing.message).toMatch(/Install Google Chrome/);
+  });
+
+  it("surfaces the real reason when Chrome exists but fails to start", async () => {
+    const { BrowserLaunchError } = await import("./browser");
+    const err = new BrowserLaunchError([
+      {
+        flavor: "system-chrome",
+        message: "Timeout 60000ms exceeded.\nCall log: …",
+        missing: false,
+      },
+      { flavor: "headless-shell", message: "Executable doesn't exist at /y", missing: true },
+    ]);
+    expect(err.allMissing).toBe(false);
+    expect(err.message).toBe("Could not start a browser: Google Chrome: Timeout 60000ms exceeded.");
+  });
+});

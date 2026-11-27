@@ -98,23 +98,61 @@ export async function launchBrowser(
     ? [forced]
     : [...(hasSystemChrome() ? (["system-chrome"] as const) : []), "chromium", "headless-shell"];
 
-  let lastErr: unknown;
+  const failures: BrowserLaunchError["attempts"] = [];
   for (const flavor of order) {
-    try {
-      const launchOpts: LaunchOptions =
-        flavor === "system-chrome"
-          ? { ...base, channel: "chrome" }
-          : flavor === "chromium"
-            ? { ...base, channel: "chromium" } // full build, new headless mode
-            : base; // default headless → chromium-headless-shell
-      const browser = await chromium.launch(launchOpts);
-      const userAgent = await readUserAgent(browser);
-      return { browser, flavor, userAgent };
-    } catch (err) {
-      lastErr = err;
+    const launchOpts: LaunchOptions =
+      flavor === "system-chrome"
+        ? { ...base, channel: "chrome" }
+        : flavor === "chromium"
+          ? { ...base, channel: "chromium" } // full build, new headless mode
+          : base; // default headless → chromium-headless-shell
+    // Installed Chrome can be slow to start on a busy machine: one retry.
+    const tries = flavor === "system-chrome" ? 2 : 1;
+    for (let attempt = 1; attempt <= tries; attempt++) {
+      try {
+        const browser = await chromium.launch({ timeout: 60_000, ...launchOpts });
+        const userAgent = await readUserAgent(browser);
+        return { browser, flavor, userAgent };
+      } catch (err) {
+        if (attempt === tries) {
+          const message = err instanceof Error ? err.message : String(err);
+          failures.push({
+            flavor,
+            message,
+            missing: /Executable doesn't exist|not found|ENOENT/i.test(message),
+          });
+        }
+      }
     }
   }
-  throw lastErr instanceof Error ? lastErr : new Error("No usable browser found");
+  throw new BrowserLaunchError(failures);
+}
+
+/** Every launch attempt failed; keeps each reason so the user sees the real one. */
+export class BrowserLaunchError extends Error {
+  constructor(
+    public readonly attempts: Array<{ flavor: BrowserFlavor; message: string; missing: boolean }>
+  ) {
+    const label: Record<BrowserFlavor, string> = {
+      "system-chrome": "Google Chrome",
+      chromium: "Chromium",
+      "headless-shell": "built-in browser",
+    };
+    super(
+      attempts.every((a) => a.missing)
+        ? "No usable browser found. Install Google Chrome, or open Settings → Browser and click Install."
+        : "Could not start a browser: " +
+            attempts
+              .filter((a) => !a.missing)
+              .map((a) => `${label[a.flavor]}: ${a.message.split("\n")[0]}`)
+              .join("; ")
+    );
+    this.name = "BrowserLaunchError";
+  }
+
+  get allMissing(): boolean {
+    return this.attempts.every((a) => a.missing);
+  }
 }
 
 async function readUserAgent(browser: Browser): Promise<string> {

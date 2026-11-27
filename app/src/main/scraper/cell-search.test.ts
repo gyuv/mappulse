@@ -240,3 +240,27 @@ describe("densityReplan", () => {
     expect(densityReplan(plan, 25.2, 55.27, 50_000, 15, 0, DENSITY_PROBE_TILES)).toBeNull();
   });
 });
+
+describe("searchCell cancellation", () => {
+  it("returns 'cancelled' immediately when aborted mid-request", async () => {
+    const { searchCell } = await import("./cell-search");
+    const ctl = new AbortController();
+    const slow = {
+      kind: "api" as const,
+      warmUp: async () => {},
+      get: () => new Promise<never>(() => {}), // never answers
+    };
+    const t0 = Date.now();
+    setTimeout(() => ctl.abort(), 20);
+    const r = await searchCell(slow, {
+      keyword: "x",
+      lat: 1,
+      lon: 1,
+      zoom: 16,
+      hl: "en",
+      signal: ctl.signal,
+    });
+    expect(r.outcome).toBe("cancelled");
+    expect(Date.now() - t0).toBeLessThan(1000);
+  });
+});

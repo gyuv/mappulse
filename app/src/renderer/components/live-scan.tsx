@@ -178,6 +178,10 @@ export function LiveScanPanel({
   const running = live.status === "running" || live.status === "pending";
   const now = useNow(running || !!live.resumeAt);
   const [busy, setBusy] = useState<null | "pause" | "resume" | "stop">(null);
+  // Pause/Stop take a few seconds (in-flight work winds down): show that
+  // immediately and clear it when the job's status actually changes.
+  const [stopping, setStopping] = useState<null | "pause" | "stop">(null);
+  useEffect(() => setStopping(null), [live.status, live.jobId]);
 
   const counts = useMemo(() => tileCounts(live.tiles), [live.tiles]);
   const progress = useMemo(() => baseTileProgress(live.tiles), [live.tiles]);
@@ -198,11 +202,13 @@ export function LiveScanPanel({
 
   const act = async (kind: "pause" | "resume" | "stop") => {
     setBusy(kind);
+    if (kind !== "resume") setStopping(kind);
     try {
       if (kind === "pause") await api.pauseJob(jobId);
       else if (kind === "stop") await api.cancelJob(jobId);
       else await api.resumeJob(jobId);
     } catch (err) {
+      setStopping(null);
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(null);
@@ -233,7 +239,7 @@ export function LiveScanPanel({
               {live.jobName || live.keyword || "Scan"}
             </div>
             <div className="text-[11px] capitalize text-muted-foreground">
-              {live.status}
+              {stopping === "pause" ? "Pausing…" : stopping === "stop" ? "Stopping…" : live.status}
               {live.browser ? ` · ${live.browser}` : ""}
             </div>
           </div>
@@ -245,7 +251,7 @@ export function LiveScanPanel({
                   variant="outline"
                   className="h-7 px-2 text-xs"
                   onClick={() => void act("pause")}
-                  disabled={!!busy}
+                  disabled={!!busy || !!stopping}
                   title="Pause — keeps all progress"
                 >
                   <Pause className="h-3 w-3" /> Pause
@@ -255,7 +261,7 @@ export function LiveScanPanel({
                   variant="outline"
                   className="h-7 px-2 text-xs"
                   onClick={() => void act("stop")}
-                  disabled={!!busy}
+                  disabled={!!busy || !!stopping}
                   title="Stop this job"
                 >
                   <Square className="h-3 w-3" />
@@ -375,7 +381,7 @@ export function LiveScanPanel({
           {selected.status === "ok" && (
             <Row
               k="Results"
-              v={`${selected.results} (${selected.newResults} new)${selected.saturated ? " · saturated" : ""}`}
+              v={`${selected.results} (${selected.newResults} new)${selected.inTile !== undefined ? ` · ${selected.inTile} inside tile` : ""}${selected.saturated ? " · dense → split" : ""}`}
             />
           )}
           {!!selected.httpStatus && <Row k="HTTP" v={String(selected.httpStatus)} />}

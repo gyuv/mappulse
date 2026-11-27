@@ -36,6 +36,7 @@ export interface LiveTile {
   status: TileStatus;
   results?: number;
   newResults?: number;
+  inTile?: number;
   attempts?: number;
   httpStatus?: number;
   detail?: string | null;
@@ -157,6 +158,7 @@ export const REASON_LABEL: Record<string, string> = {
   "time-limit": "Max job time reached",
   "browser-crash": "The browser crashed",
   "browser-missing": "No usable browser installed",
+  "browser-launch": "The browser could not start (see the log). Resume to try again",
   proxies: "All proxies failed",
 };
 
@@ -186,15 +188,26 @@ function toLiveTile(keyword: string, t: TileInput): LiveTile {
     key: tileKey(keyword, t.tile),
     keyword,
     status: t.status as TileStatus,
-    saturated: t.saturated ?? (t.status === "ok" && (t.results ?? 0) >= 100),
+    saturated:
+      t.saturated ?? (t.status === "ok" && (t.results ?? 0) >= 100 && (t.inTile ?? 0) >= 20),
   };
 }
 
 /** Begin tracking a newly started job (resets the previous snapshot). */
 export function trackJob(jobId: string, name = ""): void {
-  state = { ...empty(), jobId, jobName: name, status: "pending", startedAt: Date.now() };
+  // The engine starts the moment the job is created, so its first status
+  // events can arrive before this runs: assume running, then sync once.
+  state = { ...empty(), jobId, jobName: name, status: "running", startedAt: Date.now() };
   pushLog("info", "Job started — launching browser…");
   commit();
+  void api.getJobs().then((jobs) => {
+    const j = jobs.find((x) => x.id === jobId);
+    if (j && state.jobId === jobId && j.status !== state.status) {
+      state.status = j.status;
+      state.failureReason = j.data?.failure_reason ?? null;
+      commit();
+    }
+  });
 }
 
 /**

@@ -269,6 +269,29 @@ export interface CellSearchOptions {
   measureGzip?: boolean;
 }
 
+/**
+ * Resolve with the promise's value, or null as soon as the signal aborts, so
+ * Pause/Stop never wait for a slow in-flight request (it finishes unobserved).
+ */
+export function abortable<T>(p: Promise<T>, signal?: AbortSignal): Promise<T | null> {
+  if (!signal) return p;
+  if (signal.aborted) return Promise.resolve(null);
+  return new Promise<T | null>((resolve, reject) => {
+    const onAbort = () => resolve(null);
+    signal.addEventListener("abort", onAbort, { once: true });
+    p.then(
+      (v) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(v);
+      },
+      (e: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(e instanceof Error ? e : new Error(String(e)));
+      }
+    );
+  });
+}
+
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     if (signal?.aborted) return resolve();
@@ -315,7 +338,8 @@ export async function searchCell(
     let res: RawResponse | null = null;
     let cls: Classified;
     try {
-      res = await transport.get(url, timeoutMs);
+      res = await abortable(transport.get(url, timeoutMs), o.signal);
+      if (!res) return { outcome: "cancelled", entries: [], attempts };
       cls = classifySearchResponse(res);
     } catch (err) {
       cls = {

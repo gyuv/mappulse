@@ -12,6 +12,7 @@ import fs from "fs";
 import path from "path";
 import { chromium, type Browser, type BrowserContext, type Page } from "patchright";
 import {
+  BrowserLaunchError,
   hasSystemChrome,
   launchBrowser,
   parseProxy,
@@ -19,6 +20,7 @@ import {
   type LaunchedBrowser,
 } from "./browser";
 import {
+  abortable,
   apiTransport,
   pageTransport,
   type CellOutcome,
@@ -116,6 +118,7 @@ export class ScraperEngine {
 
   /** Stop a running job but keep everything for Resume. */
   pause(jobId: string): void {
+    log.info(`Job ${jobId}: pause requested`);
     this.stop(jobId, "pause");
   }
 
@@ -279,7 +282,7 @@ export class ScraperEngine {
         signal,
         onStats: (s) => reportStats(s),
         worker: (item) =>
-          this.processLead(item, {
+          this.processLeadSafely(item, {
             jobId,
             csvPath,
             signal,
@@ -299,6 +302,8 @@ export class ScraperEngine {
       // Places found in an earlier run but not yet enriched.
       if (resume && store) {
         const pending = store.pendingPlaces(jobId);
+        if (pending.length > 0)
+          log.info(`Job ${jobId}: resuming ${pending.length} unfinished leads`);
         if (pending.length > 0)
           this.emit("scrape:log", {
             jobId,
@@ -410,7 +415,9 @@ export class ScraperEngine {
       } else if (!signal.aborted) {
         let message = err instanceof Error ? err.message : "Scraping failed";
         let failureReason: string | null = null;
-        if (message.includes("Executable doesn't exist")) {
+        if (err instanceof BrowserLaunchError) {
+          failureReason = err.allMissing ? "browser-missing" : "browser-launch";
+        } else if (message.includes("Executable doesn't exist")) {
           message =
             "No usable browser found. Install Google Chrome, or open Settings → Browser and click Install.";
           failureReason = "browser-missing";
@@ -427,10 +434,23 @@ export class ScraperEngine {
     } finally {
       // Stop in-flight enrichment quickly if we're bailing out.
       if (!finishedNormally) abortController.abort(runningJob.stopReason ?? "stop");
+      const stopT0 = Date.now();
+      const step = (what: string) =>
+        log.info(`Job ${jobId} shutdown: ${what} (+${Date.now() - stopT0} ms)`);
       await pipeline?.drain();
+      step("pipeline drained");
       await tileLog.flush();
       await identities?.saveAndCloseAll();
-      if (browser) await browser.close().catch(() => {});
+      step("identities saved");
+      // Chrome can take several seconds to exit (measured ~6 s). Nothing
+      // depends on it, so report the final state now and let it close.
+      if (browser) {
+        const closing = browser;
+        void closing.close().then(
+          () => step("browser closed"),
+          () => {}
+        );
+      }
       this.running.delete(jobId);
       this.emitCounts(jobId);
     }
@@ -471,6 +491,40 @@ export class ScraperEngine {
     }
   }
 
+  /**
+   * Never lose a lead: if enrichment throws (odd website, browser hiccup),
+   * log it and save the lead with the data we already have from Google.
+   */
+  private async processLeadSafely(
+    item: LeadItem,
+    o: Parameters<ScraperEngine["processLead"]>[1]
+  ): Promise<void> {
+    try {
+      await this.processLead(item, o);
+    } catch (err) {
+      log.warn(`Enrichment failed for "${item.entry.title}" — saving without website data:`, err);
+      if (o.signal.aborted) return; // stays "found"; resume retries it
+      try {
+        this.scanStore?.completePlace(o.jobId, item.entry);
+        await appendEntryToCsv(o.csvPath, item.entry);
+        this.emit("scrape:entry", {
+          jobId: o.jobId,
+          keyword: item.keyword,
+          title: item.entry.title,
+          lat: item.entry.latitude,
+          lon: item.entry.longitude,
+          rating: item.entry.reviewRating,
+          hasEmail: false,
+          hasPhone: !!item.entry.phone,
+          email: "",
+          method: "none",
+        });
+      } catch (saveErr) {
+        log.error(`Could not save lead "${item.entry.title}":`, saveErr);
+      }
+    }
+  }
+
   /** Enrich one lead and persist it. */
   private async processLead(
     item: LeadItem,
@@ -497,24 +551,37 @@ export class ScraperEngine {
     // review monitoring / full place pages, or link-only entries (non-geo mode).
     const needPlacePage = !!entry.link && (o.placePages || o.monitorReviews || !entry.title);
     if (needPlacePage) {
-      await o.browserSlots.run(async () => {
-        const ctx = item.context ?? (await o.identities.get(o.launched(), null));
-        const placePage = await ctx.newPage();
-        try {
-          const result = await fetchPlaceDetails(placePage, entry.link, o.hl, {
-            extractEmail: false,
-            extractReviews: o.monitorReviews,
-            dateFilter: o.dateFilter,
-          });
-          Object.assign(entry, result.entry, {
-            userReviewsExtended: result.entry.userReviewsExtended,
-          });
-        } catch (err) {
-          log.warn(`Place page failed for ${entry.title || entry.link}:`, err);
-        } finally {
-          await placePage.close().catch(() => {});
-        }
-      });
+      await abortable(
+        o.browserSlots.run(async () => {
+          if (o.signal.aborted) return;
+          const ctx = item.context ?? (await o.identities.get(o.launched(), null));
+          const placePage = await ctx.newPage();
+          // Closing the page makes any pending navigation reject at once, so
+          // Pause/Stop don't wait for slow pages to finish loading.
+          const onAbort = () => void placePage.close().catch(() => {});
+          o.signal.addEventListener("abort", onAbort, { once: true });
+          // Pause may have landed while the page was being created.
+          if (o.signal.aborted) onAbort();
+          try {
+            const result = await fetchPlaceDetails(placePage, entry.link, o.hl, {
+              extractEmail: false,
+              extractReviews: o.monitorReviews,
+              dateFilter: o.dateFilter,
+            });
+            Object.assign(entry, result.entry, {
+              userReviewsExtended: result.entry.userReviewsExtended,
+            });
+          } catch (err) {
+            if (!o.signal.aborted)
+              log.warn(`Place page failed for ${entry.title || entry.link}:`, err);
+          } finally {
+            o.signal.removeEventListener("abort", onAbort);
+            await placePage.close().catch(() => {});
+          }
+        }),
+        o.signal
+      );
+      if (o.signal.aborted) return;
       if (o.monitorReviews && this.reviewStore && entry.userReviewsExtended.length > 0) {
         try {
           const placeRef = entry.cid || entry.placeId || entry.dataId || entry.link;
@@ -528,25 +595,37 @@ export class ScraperEngine {
 
     let method: "http" | "browser" | "none" = "none";
     if (o.enrich && entry.webSite && !o.signal.aborted) {
-      const http = await enrichWebsiteHttp(entry.webSite, {
-        skipSubpages: o.fastMode,
-        signal: o.signal,
-      });
+      const http = await abortable(
+        enrichWebsiteHttp(entry.webSite, { skipSubpages: o.fastMode, signal: o.signal }),
+        o.signal
+      );
+      if (!http) return; // paused/stopped mid-fetch: stays "found" for resume
       let site = http.data;
       method = "http";
       if (http.needsBrowser && !o.fastMode && !o.signal.aborted) {
         method = "browser";
-        site = await o.browserSlots.run(async () => {
-          const ctx = await o.identities.get(o.launched(), null);
-          const sitePage = await ctx.newPage();
-          try {
-            return await scrapeWebsiteData(sitePage, entry.webSite);
-          } catch {
-            return site;
-          } finally {
-            await sitePage.close().catch(() => {});
-          }
-        });
+        const browserSite = await abortable(
+          o.browserSlots.run(async () => {
+            if (o.signal.aborted) return site;
+            const ctx = await o.identities.get(o.launched(), null);
+            const sitePage = await ctx.newPage();
+            const onAbort = () => void sitePage.close().catch(() => {});
+            o.signal.addEventListener("abort", onAbort, { once: true });
+            // Pause may have landed while the page was being created.
+            if (o.signal.aborted) onAbort();
+            try {
+              return await scrapeWebsiteData(sitePage, entry.webSite);
+            } catch {
+              return site;
+            } finally {
+              o.signal.removeEventListener("abort", onAbort);
+              await sitePage.close().catch(() => {});
+            }
+          }),
+          o.signal
+        );
+        if (!browserSite) return; // paused/stopped while waiting for a browser
+        site = browserSite;
       }
       entry.emails = site.emails;
       entry.websitePhones = site.phones;

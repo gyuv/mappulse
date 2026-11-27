@@ -62,6 +62,8 @@ export interface TileRow {
   status: string;
   results: number;
   newResults: number;
+  /** Results inside the tile's own footprint (density signal). */
+  inTile?: number;
   attempts: number;
   httpStatus: number;
   detail: string | null;

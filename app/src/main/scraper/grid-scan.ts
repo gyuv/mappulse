@@ -45,6 +45,24 @@ export const MAX_REFINE_DEPTH = 3;
  */
 const MIN_CELL_KM = 0.05;
 const MAX_TILE_ZOOM = 21;
+/**
+ * In-tile results needed to call a capped tile "dense". A tile is ~27% of
+ * the search viewport's area, so a viewport genuinely full of businesses puts
+ * roughly 25+ of its 100 results inside the tile.
+ */
+export const SATURATION_MIN_IN_TILE = 20;
+
+/** Results whose coordinates fall inside the tile's square footprint. */
+export function countInTile(
+  entries: Entry[],
+  t: { lat: number; lon: number; sizeKm: number }
+): number {
+  const halfLat = t.sizeKm / 111.32 / 2;
+  const halfLon = t.sizeKm / (111.32 * Math.cos((t.lat * Math.PI) / 180)) / 2;
+  return entries.filter(
+    (e) => Math.abs(e.latitude - t.lat) <= halfLat && Math.abs(e.longitude - t.lon) <= halfLon
+  ).length;
+}
 const EARLY_BLOCK_WINDOW = 5;
 const MAX_CONSECUTIVE_BLOCKS = 8;
 
@@ -231,6 +249,7 @@ export class GridScanner {
       this.slowdown = Math.max(0, this.slowdown - 0.25);
     }
 
+    const inTile = countInTile(res.entries, tile);
     const last = res.attempts[res.attempts.length - 1];
     const done: TileRow = {
       ...tile,
@@ -238,6 +257,7 @@ export class GridScanner {
       status: res.outcome === "cancelled" ? "queued" : res.outcome,
       results: res.entries.length,
       newResults: fresh.length,
+      inTile,
       attempts: res.attempts.length,
       httpStatus: last?.status ?? 0,
       detail: last?.detail ?? null,
@@ -264,7 +284,7 @@ export class GridScanner {
     o.emit("scrape:tile", {
       jobId: o.jobId,
       ...done,
-      saturated: res.entries.length >= MAX_RESULTS_PER_SEARCH,
+      saturated: this.isSaturated(done),
     });
 
     if (this.consecutiveBlocks >= MAX_CONSECUTIVE_BLOCKS) {
@@ -276,8 +296,17 @@ export class GridScanner {
     return done;
   }
 
+  /**
+   * Google hit its result cap AND a good share of those results lie inside
+   * this tile. Google fills its 100 results with places *around* the
+   * viewport too, so "100 results" alone is true for almost every urban tile;
+   * refining those re-found the same places (measured: 24 refine searches,
+   * 0 new places).
+   */
   private isSaturated(t: TileRow): boolean {
-    return t.status === "ok" && t.results >= MAX_RESULTS_PER_SEARCH;
+    return (
+      t.status === "ok" && t.results >= MAX_RESULTS_PER_SEARCH && t.inTile >= SATURATION_MIN_IN_TILE
+    );
   }
 
   /** Can this saturated tile be split further? */
@@ -373,7 +402,7 @@ export class GridScanner {
       if (this.stopped()) break;
       await this.pace();
       const done = await this.scan(c);
-      if (this.isSaturated(done) && this.canSplit(done)) stack.push(done);
+      if (this.isSaturated(done) && this.canSplit(done) && done.newResults > 0) stack.push(done);
     }
     while (stack.length > 0 && !this.stopped()) {
       const parent = stack.pop()!;
@@ -398,6 +427,7 @@ export class GridScanner {
           status: "queued",
           results: 0,
           newResults: 0,
+          inTile: 0,
           attempts: 0,
           httpStatus: 0,
           detail: null,
@@ -410,7 +440,7 @@ export class GridScanner {
         if (this.stopped()) break;
         await this.pace();
         const done = await this.scan(c);
-        if (this.isSaturated(done) && this.canSplit(done)) stack.push(done);
+        if (this.isSaturated(done) && this.canSplit(done) && done.newResults > 0) stack.push(done);
       }
     }
 

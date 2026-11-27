@@ -4,7 +4,7 @@ import markerIcon from "leaflet/dist/images/marker-icon.png";
 import markerShadow from "leaflet/dist/images/marker-shadow.png";
 import "leaflet/dist/leaflet.css";
 import { Grid } from "lucide-react";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Circle, MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import { toast } from "sonner";
 import { GridOverlay, computeGridCellCount } from "@/components/grid-overlay";
@@ -60,6 +60,32 @@ export function MapView(_props: MapViewProps) {
   const liveActive = live.jobId !== null;
   const exportJob = useExportJob();
   const [resultsFor, setResultsFor] = useState<{ id: string; name: string } | null>(null);
+
+  // Bring the job's area into view once per job (new, resumed or opened from
+  // Jobs), leaving room for the config panel (left) and live panel (right).
+  const fittedFor = useRef<string | null>(null);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !live.jobId || live.tiles.size === 0 || fittedFor.current === live.jobId) return;
+    let minLat = 90,
+      maxLat = -90,
+      minLon = 180,
+      maxLon = -180;
+    for (const t of live.tiles.values()) {
+      minLat = Math.min(minLat, t.lat);
+      maxLat = Math.max(maxLat, t.lat);
+      minLon = Math.min(minLon, t.lon);
+      maxLon = Math.max(maxLon, t.lon);
+    }
+    map.fitBounds(
+      [
+        [minLat, minLon],
+        [maxLat, maxLon],
+      ],
+      { paddingTopLeft: [360, 70], paddingBottomRight: [390, 30], maxZoom: 16 }
+    );
+    fittedFor.current = live.jobId;
+  }, [live.jobId, live.tiles]);
   // Keep the jobs cache warm so the Jobs view is instant after navigating.
   useJobs(true);
 
@@ -191,25 +217,27 @@ export function MapView(_props: MapViewProps) {
       </div>
 
       {/* Grid toggle — floating top right */}
-      <div className="absolute right-4 top-4 z-[500] flex items-center gap-2">
-        <button
-          onClick={() => setShowGrid((v) => !v)}
-          className={cn(
-            "flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium shadow-md backdrop-blur-sm transition-colors",
-            showGrid
-              ? "border-green-500/40 bg-green-500/15 text-green-700 dark:text-green-400"
-              : "border-border bg-card/90 text-muted-foreground hover:bg-muted"
+      {!liveActive && (
+        <div className="absolute right-4 top-4 z-[500] flex items-center gap-2">
+          <button
+            onClick={() => setShowGrid((v) => !v)}
+            className={cn(
+              "flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium shadow-md backdrop-blur-sm transition-colors",
+              showGrid
+                ? "border-green-500/40 bg-green-500/15 text-green-700 dark:text-green-400"
+                : "border-border bg-card/90 text-muted-foreground hover:bg-muted"
+            )}
+          >
+            <Grid className="h-3.5 w-3.5" />
+            Grid {showGrid ? "On" : "Off"}
+          </button>
+          {showGrid && (
+            <span className="rounded-md bg-card/90 px-2 py-1 text-[11px] font-medium tabular-nums text-muted-foreground shadow-sm backdrop-blur-sm">
+              {gridCellCount} cells
+            </span>
           )}
-        >
-          <Grid className="h-3.5 w-3.5" />
-          Grid {showGrid ? "On" : "Off"}
-        </button>
-        {showGrid && (
-          <span className="rounded-md bg-card/90 px-2 py-1 text-[11px] font-medium tabular-nums text-muted-foreground shadow-sm backdrop-blur-sm">
-            {gridCellCount} cells
-          </span>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Live scan panel — floating right */}
       {liveActive && (

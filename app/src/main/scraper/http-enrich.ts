@@ -9,7 +9,7 @@
  * DIRECTLY (never through Google proxies): they don't block, and it saves
  * proxy bandwidth.
  */
-import dns from "dns/promises";
+import { Resolver } from "dns/promises";
 import { extractFromHtml, looksLikeJsShell, type HtmlExtract } from "./site-extract";
 import { classifyPhoneType, MAX_PEOPLE, normalizeUrl, type WebsiteData } from "./website-scraper";
 
@@ -43,6 +43,8 @@ interface FetchedPage {
 }
 
 async function fetchHtml(url: string, signal?: AbortSignal): Promise<FetchedPage | null> {
+  // An already-aborted signal never fires "abort" again: check it up front.
+  if (signal?.aborted) return null;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), FETCH_TIMEOUT_MS);
   const onAbort = () => ctl.abort();
@@ -89,6 +91,8 @@ async function fetchHtml(url: string, signal?: AbortSignal): Promise<FetchedPage
 // ─── Email domain validation (MX / A) ───────────────────────────────────────
 
 const domainCache = new Map<string, Promise<boolean>>();
+/** Short DNS timeout: the default resolver retries for tens of seconds. */
+const resolver = new Resolver({ timeout: 2500, tries: 2 });
 
 /**
  * Does this email domain accept mail? Per RFC 5321 a domain with no MX falls
@@ -105,13 +109,13 @@ export function emailDomainAcceptsMail(domain: string): Promise<boolean> {
         return code === "ENOTFOUND" || code === "ENODATA" || code === "NXDOMAIN";
       };
       try {
-        const mx = await dns.resolveMx(key);
+        const mx = await resolver.resolveMx(key);
         if (mx.length > 0) return true;
       } catch (err) {
         if (!definitelyMissing(err)) return true;
       }
       try {
-        const a = await dns.resolve4(key);
+        const a = await resolver.resolve4(key);
         return a.length > 0;
       } catch (err) {
         return !definitelyMissing(err);
