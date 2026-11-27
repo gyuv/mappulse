@@ -845,9 +845,8 @@ if (matchMedia('(prefers-reduced-motion: no-preference)').matches && CSS.support
     <div class="ct-panel m-card">
       <div class="ct-codes">
         <div class="ct-code">
-          <div class="ct-code-head"><span class="m-text-4">macOS &middot; drop the quarantine flag</span><button class="m-icon-btn" type="button">Copy</button></div>
-          <pre><code># 2.3.0 installs as MapReach.app; later builds as Google Maps Leads Scraper.app
-xattr -cr /Applications/MapReach.app
+          <div class="ct-code-head"><span class="m-text-4">macOS &middot; both names, one line errors harmlessly</span><button class="m-icon-btn" type="button">Copy</button></div>
+          <pre><code>xattr -cr /Applications/MapReach.app
 xattr -cr "/Applications/Google Maps Leads Scraper.app"</code></pre>
         </div>
         <div class="ct-code">
