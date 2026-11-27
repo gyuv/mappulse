@@ -40,6 +40,8 @@ export interface ScrapeFormState {
   proxies: string;
   strategy: string;
   monitorReviews: boolean;
+  /** Visit each place page (owner, review snippets, rating breakdown) — slow. */
+  placePages: boolean;
   /** "api" = Playwright request (legacy), "page" = fetch inside Chromium. */
   searchTransport: "api" | "page";
   reviewsAfter: string;
@@ -62,6 +64,7 @@ export const DEFAULT_FORM: ScrapeFormState = {
   proxies: "",
   strategy: "standard",
   monitorReviews: false,
+  placePages: false,
   searchTransport: "api",
   reviewsAfter: "",
   reviewsBefore: "",
@@ -343,6 +346,16 @@ export function ScrapeConfigPanel({ form, onChange, onSubmit, starting, running 
               onCheckedChange={(v) => onChange({ email: v === true })}
             />
             <Label htmlFor="email" className="text-xs font-normal">Enrich from websites (emails, phones, socials)</Label>
+          </div>
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="place-pages"
+              checked={form.placePages}
+              onCheckedChange={(v) => onChange({ placePages: v === true })}
+            />
+            <Label htmlFor="place-pages" className="text-xs font-normal">
+              Full place pages (owner, review snippets) — slower
+            </Label>
           </div>
           <div className="space-y-2">
             <div className="flex items-center gap-2">

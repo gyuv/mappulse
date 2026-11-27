@@ -1,18 +1,28 @@
 /**
- * Live scan store: turns the engine's streaming events (scrape:grid,
- * scrape:tile, scrape:progress, scrape:blocked, scrape:entry, job:status)
- * into one snapshot the map and the live panel can render.
+ * Live scan store: turns the engine's streaming events into one snapshot the
+ * map and the live panel render. Module-level (not component state) so the
+ * view survives navigation; updates are coalesced to one notify per frame.
  *
- * A module-level store (not component state) so the live view survives
- * navigating between screens. Updates are coalesced to one notify per
- * animation frame, so a fast scan doesn't re-render React on every event.
+ * It can also show any past job: `openJob()` loads its persisted tiles and
+ * totals from the checkpoint DB, so paused/interrupted jobs look exactly like
+ * they did when they stopped, and Resume continues from there.
  */
 import { useSyncExternalStore } from "react";
-import { onEvent } from "@/lib/wails";
+import { api, onEvent, type Job, type JobSummary } from "@/lib/wails";
 
 export type TileStatus =
-  | "queued" | "scanning" | "ok" | "empty" | "consent" | "rate_limited" | "captcha"
-  | "html" | "parse_error" | "http_error" | "network" | "cancelled";
+  | "queued"
+  | "scanning"
+  | "ok"
+  | "empty"
+  | "consent"
+  | "rate_limited"
+  | "captcha"
+  | "html"
+  | "parse_error"
+  | "http_error"
+  | "network"
+  | "cancelled";
 
 export interface LiveTile {
   key: string;
@@ -28,8 +38,16 @@ export interface LiveTile {
   newResults?: number;
   attempts?: number;
   httpStatus?: number;
-  detail?: string;
+  detail?: string | null;
   saturated?: boolean;
+}
+
+export interface LiveLead {
+  lat: number;
+  lon: number;
+  title: string;
+  hasEmail: boolean;
+  email: string;
 }
 
 export interface LiveLogLine {
@@ -38,42 +56,58 @@ export interface LiveLogLine {
   text: string;
 }
 
+export interface PipelineSnapshot {
+  queued: number;
+  active: number;
+  done: number;
+  browserPages: number;
+}
+
 export interface LiveScanState {
   jobId: string | null;
+  jobName: string;
   status: string;
+  failureReason: string | null;
+  resumeAt: string | null;
   keyword: string;
   transport: string;
-  totalCells: number;
-  /** Base tiles planned per keyword (replaced when the engine re-plans). */
+  browser: string;
   plannedByKeyword: Record<string, number>;
   tiles: Map<string, LiveTile>;
-  counts: Record<string, number>;
-  entriesFound: number;
-  entriesWritten: number;
-  waitingUntil: number | null;
-  waitReason: string | null;
+  leads: LiveLead[];
+  summary: JobSummary | null;
+  pipeline: PipelineSnapshot | null;
+  /** Wall-clock start of the current run (for rate / ETA). */
   startedAt: number | null;
+  /** Base tiles already finished when the current run started (ETA baseline). */
+  doneAtStart: number;
   log: LiveLogLine[];
+  /** Tile shown in the inspector (map click). */
+  selectedTile: string | null;
   version: number;
 }
 
-const MAX_LOG = 200;
+const MAX_LOG = 300;
+const MAX_LEADS = 5000;
 
 const empty = (): LiveScanState => ({
   jobId: null,
+  jobName: "",
   status: "idle",
+  failureReason: null,
+  resumeAt: null,
   keyword: "",
   transport: "",
-  totalCells: 0,
+  browser: "",
   plannedByKeyword: {},
   tiles: new Map(),
-  counts: {},
-  entriesFound: 0,
-  entriesWritten: 0,
-  waitingUntil: null,
-  waitReason: null,
+  leads: [],
+  summary: null,
+  pipeline: null,
   startedAt: null,
+  doneAtStart: 0,
   log: [],
+  selectedTile: null,
   version: 0,
 });
 
@@ -97,9 +131,8 @@ function pushLog(level: LiveLogLine["level"], text: string): void {
 
 const tileKey = (keyword: string, tile: number) => `${keyword}#${tile}`;
 
-/** Whether an event belongs to the job we're tracking (events without a jobId are accepted). */
 function isOurs(data: { jobId?: string } | undefined): boolean {
-  return !!data && (!data.jobId || !state.jobId || data.jobId === state.jobId);
+  return !!data && !!state.jobId && (!data.jobId || data.jobId === state.jobId);
 }
 
 export const OUTCOME_LABEL: Record<string, string> = {
@@ -113,12 +146,94 @@ export const OUTCOME_LABEL: Record<string, string> = {
   http_error: "HTTP error",
   network: "network error",
   cancelled: "cancelled",
+  queued: "queued",
+  scanning: "scanning",
 };
 
+export const REASON_LABEL: Record<string, string> = {
+  captcha: "Google showed a CAPTCHA",
+  "rate-limited": "Google rate-limited this connection (429)",
+  "html-block": "Google served a block page",
+  "time-limit": "Max job time reached",
+  "browser-crash": "The browser crashed",
+  "browser-missing": "No usable browser installed",
+  proxies: "All proxies failed",
+};
+
+/** Tile counts by status, derived from tiles (never drifts on replan/resume). */
+export function tileCounts(tiles: Map<string, LiveTile>): Record<string, number> {
+  const c: Record<string, number> = {};
+  for (const t of tiles.values()) c[t.status] = (c[t.status] ?? 0) + 1;
+  return c;
+}
+
+export function baseTileProgress(tiles: Map<string, LiveTile>): { done: number; total: number } {
+  let done = 0;
+  let total = 0;
+  for (const t of tiles.values()) {
+    if (t.phase !== "base") continue;
+    total++;
+    if (t.status === "ok" || t.status === "empty") done++;
+  }
+  return { done, total };
+}
+
+type TileInput = Omit<LiveTile, "key" | "keyword" | "status"> & { status: string };
+
+function toLiveTile(keyword: string, t: TileInput): LiveTile {
+  return {
+    ...t,
+    key: tileKey(keyword, t.tile),
+    keyword,
+    status: t.status as TileStatus,
+    saturated: t.saturated ?? (t.status === "ok" && (t.results ?? 0) >= 100),
+  };
+}
+
 /** Begin tracking a newly started job (resets the previous snapshot). */
-export function trackJob(jobId: string): void {
-  state = { ...empty(), jobId, status: "pending", startedAt: Date.now() };
+export function trackJob(jobId: string, name = ""): void {
+  state = { ...empty(), jobId, jobName: name, status: "pending", startedAt: Date.now() };
   pushLog("info", "Job started — launching browser…");
+  commit();
+}
+
+/**
+ * Show any job on the map from its checkpoint (paused, interrupted, finished),
+ * and keep tracking it so a Resume streams into the same view.
+ */
+export async function openJob(job: Job): Promise<void> {
+  const [tiles, summary] = await Promise.all([api.getJobTiles(job.id), api.getJobSummary(job.id)]);
+  const map = new Map<string, LiveTile>();
+  const planned: Record<string, number> = {};
+  for (const t of tiles) {
+    const lt = toLiveTile(t.keyword, { ...t, detail: t.detail });
+    // A tile left "scanning" by a crash is effectively queued.
+    if (lt.status === "scanning") lt.status = "queued";
+    map.set(lt.key, lt);
+    if (t.phase === "base") planned[t.keyword] = (planned[t.keyword] ?? 0) + 1;
+  }
+  state = {
+    ...empty(),
+    jobId: job.id,
+    jobName: job.name,
+    status: job.status,
+    failureReason: job.data?.failure_reason ?? null,
+    resumeAt: job.data?.resume_at ?? null,
+    keyword: job.data?.keywords?.[0] ?? "",
+    plannedByKeyword: planned,
+    tiles: map,
+    summary,
+    doneAtStart: baseTileProgress(map).done,
+  };
+  pushLog(
+    "info",
+    `Opened “${job.name || "Untitled"}” (${job.status}) — ${summary?.places ?? 0} leads saved`
+  );
+  commit();
+}
+
+export function selectTile(key: string | null): void {
+  state.selectedTile = key;
   commit();
 }
 
@@ -136,54 +251,67 @@ export function startLiveScanListener(): void {
 
   onEvent("scrape:grid", (raw) => {
     const d = raw as {
-      jobId: string; keyword: string; totalCells: number; transport?: string;
-      replan?: boolean; gridZoom?: number;
-      cells?: Array<{ tile: number; lat: number; lon: number; sizeKm: number }>;
+      jobId: string;
+      keyword: string;
+      totalCells: number;
+      transport?: string;
+      replan?: boolean;
+      gridZoom?: number;
+      cells?: Array<
+        Omit<TileInput, "status" | "phase" | "depth"> & {
+          status?: string;
+          phase?: string;
+          depth?: number;
+        }
+      >;
     };
     if (!isOurs(d)) return;
     state.keyword = d.keyword;
     state.transport = d.transport ?? state.transport;
-    if (d.replan) {
-      // Dense area: the engine switched to a finer grid. Drop this keyword's
-      // coarse tiles (and their outcome counts) and draw the new plan.
-      for (const [k, t] of state.tiles) {
-        if (t.keyword !== d.keyword) continue;
-        state.tiles.delete(k);
-        if (t.status !== "queued" && t.status !== "scanning") {
-          state.counts = { ...state.counts, [t.status]: Math.max(0, (state.counts[t.status] ?? 0) - 1) };
-        }
-      }
-      pushLog("warn", `Dense area — switching to a finer grid (z${d.gridZoom}, ${d.totalCells} tiles)`);
-    }
-    state.plannedByKeyword = { ...state.plannedByKeyword, [d.keyword]: d.totalCells };
-    state.totalCells = Object.values(state.plannedByKeyword).reduce((a, b) => a + b, 0);
+    // Replace this keyword's tiles with the plan (covers fresh, resumed and re-planned grids).
+    const tiles = new Map([...state.tiles].filter(([, t]) => t.keyword !== d.keyword));
     for (const c of d.cells ?? []) {
-      const key = tileKey(d.keyword, c.tile);
-      state.tiles.set(key, {
-        key, tile: c.tile, keyword: d.keyword, phase: "base", depth: 0,
-        lat: c.lat, lon: c.lon, sizeKm: c.sizeKm, status: "queued",
+      const lt = toLiveTile(d.keyword, {
+        ...c,
+        status: c.status ?? "queued",
+        phase: c.phase ?? "base",
+        depth: c.depth ?? 0,
       });
+      if (lt.status === "scanning") lt.status = "queued";
+      tiles.set(lt.key, lt);
     }
-    state.tiles = new Map(state.tiles);
-    if (!d.replan) pushLog("info", `“${d.keyword}”: ${d.totalCells} tiles planned (${d.transport ?? "api"} transport)`);
+    state.tiles = tiles;
+    state.plannedByKeyword = { ...state.plannedByKeyword, [d.keyword]: d.totalCells };
+    if (d.replan) {
+      pushLog(
+        "warn",
+        `Dense area — switching to a finer grid (z${d.gridZoom}, ${d.totalCells} tiles)`
+      );
+    } else {
+      const done = (d.cells ?? []).filter((c) => c.status === "ok" || c.status === "empty").length;
+      pushLog(
+        "info",
+        `“${d.keyword}”: ${d.totalCells} tiles planned` +
+          (done > 0 ? ` · ${done} already done, resuming` : "")
+      );
+    }
     commit();
   });
 
   onEvent("scrape:tile", (raw) => {
     const d = raw as LiveTile & { jobId: string };
     if (!isOurs(d)) return;
-    const key = tileKey(d.keyword, d.tile);
-    const prev = state.tiles.get(key);
-    const next: LiveTile = { ...prev, ...d, key };
-    state.tiles = new Map(state.tiles).set(key, next);
+    const lt = toLiveTile(d.keyword, d);
+    state.tiles = new Map(state.tiles).set(lt.key, lt);
 
-    if (d.status !== "scanning") {
-      state.counts = { ...state.counts, [d.status]: (state.counts[d.status] ?? 0) + 1 };
-      state.waitingUntil = null;
-      state.waitReason = null;
+    if (d.status !== "scanning" && d.status !== "queued") {
+      state.resumeAt = null;
       const where = `tile ${d.tile}${d.phase !== "base" ? ` (${d.phase})` : ""}`;
       if (d.status === "ok") {
-        pushLog("ok", `${where}: ${d.results} results · ${d.newResults} new${d.saturated ? " · saturated → will split" : ""}`);
+        pushLog(
+          "ok",
+          `${where}: ${d.results} results · ${d.newResults} new${lt.saturated ? " · saturated → will split" : ""}`
+        );
       } else if (d.status === "empty") {
         pushLog("info", `${where}: no businesses`);
       } else {
@@ -202,75 +330,164 @@ export function startLiveScanListener(): void {
   onEvent("scrape:browser", (raw) => {
     const d = raw as { jobId: string; flavor: string; version: string };
     if (!isOurs(d)) return;
+    state.browser =
+      d.flavor === "system-chrome" ? `Google Chrome ${d.version}` : `Chromium ${d.version}`;
     if (d.flavor === "headless-shell") {
       pushLog(
         "warn",
-        `Using the built-in headless browser (${d.version}), which Google can identify as automated. ` +
-          "Install Google Chrome for fewer blocks."
+        `Using the built-in headless browser (${d.version}), which Google can identify as automated. Install Google Chrome for fewer blocks.`
       );
     } else {
-      pushLog("info", `Browser: ${d.flavor === "system-chrome" ? "Google Chrome" : "Chromium"} ${d.version}`);
+      pushLog("info", `Browser: ${state.browser}`);
     }
     commit();
   });
 
   onEvent("proxy:health", (raw) => {
-    const d = raw as { jobId?: string; total: number; healthy: number; reasons?: Record<string, number> };
-    if (!isOurs(d) || !d.reasons) return; // the first (pre-check) event has no reasons
-    const why = Object.entries(d.reasons).map(([r, n]) => `${n} ${r}`).join(", ");
-    pushLog(d.healthy > 0 ? "info" : "error", `Proxies: ${d.healthy}/${d.total} healthy${why ? ` (${why})` : ""}`);
+    const d = raw as {
+      jobId?: string;
+      total: number;
+      healthy: number;
+      reasons?: Record<string, number>;
+    };
+    if (!isOurs(d) || !d.reasons) return;
+    const why = Object.entries(d.reasons)
+      .map(([r, n]) => `${n} ${r}`)
+      .join(", ");
+    pushLog(
+      d.healthy > 0 ? "info" : "error",
+      `Proxies: ${d.healthy}/${d.total} healthy${why ? ` (${why})` : ""}`
+    );
     commit();
   });
 
-  onEvent("scrape:progress", (raw) => {
-    const d = raw as { jobId: string; entriesFound?: number };
+  onEvent("scrape:counts", (raw) => {
+    const d = raw as JobSummary & { jobId: string };
     if (!isOurs(d)) return;
-    if (typeof d.entriesFound === "number") state.entriesFound = d.entriesFound;
+    state.summary = d;
+    commit();
+  });
+
+  onEvent("scrape:pipeline", (raw) => {
+    const d = raw as PipelineSnapshot & { jobId: string };
+    if (!isOurs(d)) return;
+    state.pipeline = {
+      queued: d.queued,
+      active: d.active,
+      done: d.done,
+      browserPages: d.browserPages,
+    };
     commit();
   });
 
   onEvent("scrape:entry", (raw) => {
-    const d = raw as { jobId: string; title: string };
+    const d = raw as {
+      jobId: string;
+      title: string;
+      lat: number;
+      lon: number;
+      hasEmail: boolean;
+      email: string;
+      method: string;
+    };
     if (!isOurs(d)) return;
-    state.entriesWritten += 1;
-    pushLog("ok", `lead saved: ${d.title}`);
+    if (state.summary) {
+      state.summary = {
+        ...state.summary,
+        placesDone: state.summary.placesDone + 1,
+        withEmail: state.summary.withEmail + (d.hasEmail ? 1 : 0),
+      };
+    }
+    if (Number.isFinite(d.lat) && d.lat !== 0) {
+      state.leads = [
+        ...state.leads,
+        { lat: d.lat, lon: d.lon, title: d.title, hasEmail: d.hasEmail, email: d.email },
+      ].slice(-MAX_LEADS);
+    }
+    pushLog(
+      "ok",
+      `lead: ${d.title}${d.email ? ` · ✉ ${d.email}` : ""}${d.method === "browser" ? " (browser)" : ""}`
+    );
+    commit();
+  });
+
+  onEvent("scrape:log", (raw) => {
+    const d = raw as { jobId: string; level: LiveLogLine["level"]; text: string };
+    if (!isOurs(d)) return;
+    pushLog(d.level, d.text);
     commit();
   });
 
   onEvent("scrape:blocked", (raw) => {
-    const d = raw as { jobId?: string; reason: string; waitMs?: number; tile?: number };
+    const d = raw as {
+      jobId?: string;
+      reason: string;
+      waitMs?: number;
+      tile?: number;
+      final?: boolean;
+      message?: string;
+    };
     if (!isOurs(d)) return;
     if (d.waitMs) {
-      state.waitingUntil = Date.now() + d.waitMs;
-      state.waitReason = OUTCOME_LABEL[d.reason] ?? d.reason;
-      pushLog("warn", `${state.waitReason}${d.tile ? ` on tile ${d.tile}` : ""} — waiting ${Math.round(d.waitMs / 1000)}s`);
-    } else {
-      pushLog("error", `Blocked: ${OUTCOME_LABEL[d.reason] ?? d.reason}`);
+      state.resumeAt = new Date(Date.now() + d.waitMs).toISOString();
+      pushLog(
+        "warn",
+        `${OUTCOME_LABEL[d.reason] ?? d.reason}${d.tile ? ` on tile ${d.tile}` : ""} — cooling down ${Math.round(d.waitMs / 1000)}s`
+      );
+    } else if (d.final) {
+      pushLog("error", `${d.message ?? "Blocked by Google"} Paused; nothing is lost.`);
     }
+    commit();
+  });
+
+  onEvent("job:resume-scheduled", (raw) => {
+    const d = raw as { jobId: string; resumeAt: string };
+    if (!isOurs(d)) return;
+    state.resumeAt = d.resumeAt;
+    pushLog("info", `Will resume automatically at ${new Date(d.resumeAt).toLocaleTimeString()}`);
     commit();
   });
 
   onEvent("job:status", (raw) => {
     const d = raw as { id: string; status: string };
     if (!d || d.id !== state.jobId) return;
+    const prev = state.status;
     state.status = d.status;
-    if (d.status !== "running") {
-      state.waitingUntil = null;
-      // Tiles still marked scanning when the job ends never finished.
-      let changed = false;
-      const tiles = new Map(state.tiles);
-      for (const [k, t] of tiles) {
-        if (t.status === "scanning") { tiles.set(k, { ...t, status: "cancelled" }); changed = true; }
+    if (d.status === "running") {
+      state.failureReason = null;
+      if (prev !== "running") {
+        state.startedAt = Date.now();
+        state.doneAtStart = baseTileProgress(state.tiles).done;
+        if (prev !== "pending") pushLog("info", "Resumed from checkpoint");
       }
-      if (changed) state.tiles = tiles;
-      pushLog(d.status === "completed" ? "ok" : d.status === "failed" ? "error" : "info", `Job ${d.status}`);
+    } else {
+      state.pipeline = state.pipeline ? { ...state.pipeline, active: 0 } : null;
+      const tiles = new Map(state.tiles);
+      for (const [k, t] of tiles)
+        if (t.status === "scanning") tiles.set(k, { ...t, status: "queued" });
+      state.tiles = tiles;
+      pushLog(
+        d.status === "completed" ? "ok" : d.status === "failed" ? "error" : "info",
+        `Job ${d.status}${d.status === "paused" ? " — progress saved, Resume continues from here" : ""}`
+      );
+      // Pick up failure_reason / resume_at written by the engine.
+      void api.getJobs().then((jobs) => {
+        const j = jobs.find((x) => x.id === d.id);
+        if (j && state.jobId === d.id) {
+          state.failureReason = j.data?.failure_reason ?? null;
+          state.resumeAt = j.data?.resume_at ?? state.resumeAt;
+          commit();
+        }
+      });
     }
     commit();
   });
 
-  onEvent("scrape:error", (msg) => {
+  onEvent("scrape:error", (raw) => {
     if (!state.jobId) return;
-    pushLog("error", typeof msg === "string" ? msg : "Scrape error");
+    const d = raw as { jobId?: string; message?: string } | string;
+    if (typeof d === "object" && d?.jobId && d.jobId !== state.jobId) return;
+    pushLog("error", typeof d === "string" ? d : (d?.message ?? "Scrape error"));
     commit();
   });
 }

@@ -15,14 +15,15 @@ import {
 } from "react-leaflet";
 import { toast } from "sonner";
 import { GridOverlay, computeGridCellCount } from "@/components/grid-overlay";
-import { LiveScanPanel, LiveTilesLayer } from "@/components/live-scan";
+import { LiveLeadsLayer, LiveScanPanel, LiveTilesLayer } from "@/components/live-scan";
+import { ResultsDialog } from "@/components/results-dialog";
 import { LocationSearch } from "@/components/location-search";
 import {
   DEFAULT_FORM,
   ScrapeConfigPanel,
   type ScrapeFormState,
 } from "@/components/scrape-config-panel";
-import { useJobs, useStartScrape } from "@/hooks/use-jobs";
+import { useExportJob, useJobs, useStartScrape } from "@/hooks/use-jobs";
 import { trackJob, useLiveScan } from "@/lib/live-scan";
 import type { View } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
@@ -64,6 +65,8 @@ export function MapView({ onNavigate }: MapViewProps) {
   const startScrape = useStartScrape();
   const live = useLiveScan();
   const liveActive = live.jobId !== null;
+  const exportJob = useExportJob();
+  const [resultsFor, setResultsFor] = useState<{ id: string; name: string } | null>(null);
   // Keep the jobs cache warm so the Jobs view is instant after navigating.
   useJobs(true);
 
@@ -139,12 +142,13 @@ export function MapView({ onNavigate }: MapViewProps) {
         strategy: form.strategy || "standard",
         monitor_reviews: form.monitorReviews,
         search_transport: form.searchTransport,
+        place_pages: form.placePages,
         reviews_after: form.reviewsAfter || undefined,
         reviews_before: form.reviewsBefore || undefined,
       },
       {
         // Stay on the map: the live tile view is the job's progress screen.
-        onSuccess: (job) => trackJob(job.id),
+        onSuccess: (job) => trackJob(job.id, job.name),
         onError: (err) => {
           toast.error(String(err));
         },
@@ -188,6 +192,7 @@ export function MapView({ onNavigate }: MapViewProps) {
           visible={showGrid && !liveActive}
         />
         {liveActive && <LiveTilesLayer />}
+        {liveActive && <LiveLeadsLayer />}
       </MapContainer>
 
       {/* Location search — floating top center */}
@@ -219,7 +224,10 @@ export function MapView({ onNavigate }: MapViewProps) {
       {/* Live scan panel — floating right */}
       {liveActive && (
         <div className="absolute bottom-4 right-4 top-16 z-[500] flex">
-          <LiveScanPanel onViewJobs={() => onNavigate("jobs")} />
+          <LiveScanPanel
+            onViewResults={(id, name) => setResultsFor({ id, name })}
+            onExport={(id) => exportJob.mutate(id)}
+          />
         </div>
       )}
 
@@ -233,6 +241,11 @@ export function MapView({ onNavigate }: MapViewProps) {
           running={live.status === "running" || live.status === "pending"}
         />
       </div>
+      <ResultsDialog
+        jobId={resultsFor?.id ?? null}
+        jobName={resultsFor?.name ?? ""}
+        onClose={() => setResultsFor(null)}
+      />
     </div>
   );
 }

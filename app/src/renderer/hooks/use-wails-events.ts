@@ -12,7 +12,9 @@ export function useGlobalEvents() {
     startLiveScanListener();
     const unsubs = [
       onEvent("scrape:error", (msg) => {
-        toast.error(String(msg ?? "Scrape error"));
+        const text =
+          typeof msg === "string" ? msg : (msg as { message?: string } | null)?.message ?? "Scrape error";
+        toast.error(text);
       }),
       onEvent("playwright:installing", () => {
         toast.info("Installing Playwright browsers…", { duration: Infinity, id: "pw-install" });

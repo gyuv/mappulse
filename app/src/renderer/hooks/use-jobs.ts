@@ -66,10 +66,15 @@ export function useStartScrape() {
   });
 }
 
-export function useResults(jobId: string | null) {
+export const RESULTS_PAGE_SIZE = 200;
+
+/** One page of a job's leads, read from the checkpoint DB (live while running). */
+export function useResults(jobId: string | null, page = 0, live = false) {
   return useQuery<ResultsTable>({
-    queryKey: ["results", jobId],
-    queryFn: () => api.getResults(jobId!),
+    queryKey: ["results", jobId, page],
+    queryFn: () => api.getResults(jobId!, { limit: RESULTS_PAGE_SIZE, offset: page * RESULTS_PAGE_SIZE }),
     enabled: !!jobId,
+    refetchInterval: live ? 3000 : false,
+    placeholderData: (prev) => prev,
   });
 }

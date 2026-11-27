@@ -24,8 +24,14 @@ export interface JobData {
   monitor_reviews?: boolean;
   reviews_after?: string;
   reviews_before?: string;
-  /** Reason the job failed (e.g. "all-empty", "captcha", "html-block"). */
-  failure_reason?: string;
+  /** Why the job failed or paused (e.g. "captcha", "rate-limited", "time-limit"). */
+  failure_reason?: string | null;
+  /** When a blocked job will auto-resume (ISO time). */
+  resume_at?: string | null;
+  /** Last error message for failed jobs. */
+  error?: string;
+  place_pages?: boolean;
+  search_transport?: "api" | "page";
 }
 
 export interface Job {
@@ -34,6 +40,34 @@ export interface Job {
   date: string;
   status: string;
   data: JobData;
+}
+
+export interface JobSummary {
+  tilesTotal: number;
+  tilesDone: number;
+  tilesFailed: number;
+  places: number;
+  placesDone: number;
+  withEmail: number;
+  withPhone: number;
+}
+
+export interface TileRow {
+  keyword: string;
+  tile: number;
+  parent: number | null;
+  phase: string;
+  depth: number;
+  lat: number;
+  lon: number;
+  zoom: number;
+  sizeKm: number;
+  status: string;
+  results: number;
+  newResults: number;
+  attempts: number;
+  httpStatus: number;
+  detail: string | null;
 }
 
 export interface ResultsTable {
@@ -59,6 +93,7 @@ export interface ScrapeRequest {
   strategy: string;
   monitor_reviews: boolean;
   search_transport?: "api" | "page";
+  place_pages?: boolean;
   reviews_after?: string;
   reviews_before?: string;
 }
@@ -109,7 +144,12 @@ export const api = {
   getJobs: (): Promise<Job[]> => callApi((a) => a.getJobs()),
   deleteJob: (id: string): Promise<void> => callApi((a) => a.deleteJob(id)),
   cancelJob: (id: string): Promise<void> => callApi((a) => a.cancelJob(id)),
-  getResults: (jobId: string): Promise<ResultsTable> => callApi((a) => a.getResults(jobId)),
+  pauseJob: (id: string): Promise<void> => callApi((a) => a.pauseJob(id)),
+  resumeJob: (id: string): Promise<void> => callApi((a) => a.resumeJob(id)),
+  getJobSummary: (id: string): Promise<JobSummary | null> => callApi((a) => a.getJobSummary(id)),
+  getJobTiles: (id: string): Promise<TileRow[]> => callApi((a) => a.getJobTiles(id)),
+  getResults: (jobId: string, page?: { limit?: number; offset?: number }): Promise<ResultsTable> =>
+    callApi((a) => a.getResults(jobId, page)),
   exportResults: (jobId: string): Promise<string> => callApi((a) => a.exportResults(jobId)),
 
   openDataFolder: (): Promise<void> => callApi((a) => a.openDataFolder()),
@@ -139,6 +179,10 @@ export type WailsEvent =
   | "scrape:grid"
   | "scrape:tile"
   | "scrape:browser"
+  | "scrape:pipeline"
+  | "scrape:counts"
+  | "scrape:log"
+  | "job:resume-scheduled"
   | "proxy:health"
   | "scrape:blocked"
   | "reviews:synced"
