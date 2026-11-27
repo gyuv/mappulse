@@ -8,9 +8,8 @@ A cross-platform Electron app that scans Google Maps tile by tile with an adapti
 
 [![Release](https://img.shields.io/github/v/release/userisaziz/google-maps-leads-scraper?label=release&color=22c55e)](https://github.com/userisaziz/google-maps-leads-scraper/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue)](https://github.com/userisaziz/google-maps-leads-scraper/releases)
-[![License](https://img.shields.io/badge/license-Private-lightgrey)](#)
 
-[Download](https://gscrapper.vercel.app) · [Watch it work](#watch-it-work) · [Architecture](#architecture) · [How a scan runs](#how-a-scan-runs) · [Features](#features) · [Getting started](#getting-started) · [Installation help](#installation-troubleshooting)
+[Download](https://userisaziz.github.io/google-maps-leads-scraper/) · [Watch it work](#watch-it-work) · [Architecture](#architecture) · [How a scan runs](#how-a-scan-runs) · [Features](#features) · [Getting started](#getting-started) · [Installation help](#installation-troubleshooting)
 
 </div>
 
@@ -51,10 +50,12 @@ Every image here is a capture of the running app on real data — no mockups.
 
 | | |
 |---|---|
-| ![Mid-scan: queued tiles, done tiles and the tile currently being searched](assets/scan-tiles-midway.png) | **Coverage you can see.** Queued tiles are hollow, finished tiles are filled, the tile being searched is live, and a saturated tile splits into four finer ones — the split is visible in the grid. |
-| ![Configure a scrape: keywords, strategy, radius, and the live cost estimate](assets/screenshot-scrape.png) | **Configure.** Keywords, strategy, centre, radius — and the plate at the bottom tells you *before you start* how many tile searches the job will run and the lead range it implies. |
+| ![New scan: keywords, strategy, centre and the cost plate reading 569 tile searches and 1,138–5,690 leads](assets/screen-scrape.jpg) | **Configure.** Keywords, strategy, centre, radius — and the plate bottom-left is the planner's own arithmetic *before you start*: 569 tile searches for this circle, and the lead range that implies. |
+| ![Jobs: eleven completed scans with lead counts, email counts and tile coverage](assets/screen-jobs.jpg) | **The record.** Every job with its leads, emails and how many tiles it walked. Paused or interrupted jobs resume from the last tile, not from the beginning. |
+| ![Dashboard: eleven jobs, all completed, with the five most recent below](assets/screen-dashboard.jpg) | **Overview.** Totals first, then the recent list. Light follows the platform, dark is one toggle away. |
+| ![Settings: theme, browser detection, block-avoidance guidance and the data folder button](assets/screen-settings.jpg) | **Settings.** Which browser it will drive, how to stay inside Google's rate limits, and a button that opens the SQLite folder on disk. |
 
-> Captures are of the real app running a real job, taken in the Wayfind colourway. The app now ships an Apple HIG colourway — hairline borders instead of 2 px plates, rounded controls, system type, state tags as colour washes — so your window reads calmer than these images. The layout, panels, numbers and behaviour are identical.
+> The four screens above are the shipped look: the Apple HIG colourway — hairline borders, rounded controls, system type, state tags as colour washes. The recording and the finished-scan still at the top were captured before that change, in the previous Wayfind colourway; the layout, panels, numbers and behaviour are identical, the borders are heavier.
 
 ---
 
@@ -280,11 +281,11 @@ Scans a few tiles with no retries and prints each search's outcome, HTTP status,
 │   │   └── renderer/           React UI (views, components, hooks)
 │   ├── electron-builder.yml    Packaging, targets, artifact names, publish config
 │   └── scripts/                Build helpers (browser bundling)
-├── website/                    Download landing page (Vercel + GitHub Pages)
+├── website/                    Download landing page (GitHub Pages)
 ├── rust/mapreach/              The same engine as a browserless Rust crate + CLI
 │                               (Phase 3 of the rewrite plan: Google over plain
 │                               HTTP with a Chrome TLS fingerprint, no Electron)
-├── assets/                     README images and the scan recording
+├── assets/                     README and website images, plus the scan recording
 ├── docs/                       Reviews, measurements and the Rust/Tauri plan
 └── .github/workflows/          CI (checks on every PR), releases, website deploy
 ```
@@ -293,9 +294,16 @@ Scans a few tiles with no retries and prints each search's outcome, HTTP status,
 
 ## Website
 
-Static download page with automatic OS detection: [gscrapper.vercel.app](https://gscrapper.vercel.app) (also mirrored on GitHub Pages). It reads the latest release straight from the GitHub API, so publishing a release updates the buttons without a deploy.
+**[userisaziz.github.io/google-maps-leads-scraper](https://userisaziz.github.io/google-maps-leads-scraper/)** — the download page, published from `website/` to GitHub Pages by `.github/workflows/deploy.yml` on every push to `main` that touches it.
 
-No build step — open `website/index.html` locally to preview.
+The page is one file, `website/index.html`, with inline CSS and scripts and no build step or library — a port of the [8B "IT support" template](https://github.com/8bsite/it-support-website-template) (MIT, `website/TEMPLATE-LICENSE`), recoloured to the app's blue and rewritten around this product. `website/AGENTS.md` records what may and may not be changed; `website/CREDITS.md` lists the font and image licences and where every number on the page came from.
+
+Two parts of it are live rather than written down:
+
+- The download rows ask the GitHub releases API for the current artifacts, so publishing a release updates the filenames and sizes without a deploy.
+- The cost estimator is `app/src/main/scraper/grid.ts` transcribed into the page, so the tile count it prints is the count the app would plan. 2.5 km at 25.2°N gives 36 tiles, 12 km at 26.3°N gives 812 — the same numbers as the finished jobs in the table above.
+
+Preview it with `python3 -m http.server` in `website/` and open `http://localhost:8000`. The four screenshots are fetched from `raw.githubusercontent.com` on `main`, so they only appear once `assets/screen-*.jpg` are pushed; locally they render as empty frames.
 
 ---
 
