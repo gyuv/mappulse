@@ -1,0 +1,240 @@
+{
+  "ok": true,
+  "strict": false,
+  "browserSkipped": false,
+  "lint": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 3,
+    "infoCount": 0,
+    "findings": [
+      {
+        "code": "timeline_track_too_dense",
+        "severity": "warning",
+        "message": "This HTML file has 7 timed elements. Smaller sub-compositions keep timelines easier to read, iterate on, and diff.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {},
+        "sourceFile": "/Users/almabetter/orca/workspaces/gscrapper/frigatebird/launch/video-v2/index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move coherent scene groups into separate .html files under compositions/ and mount them from the parent with data-composition-src so the timeline stays easier to inspect, revise, and validate."
+      },
+      {
+        "code": "nested_structure_needs_subcomposition",
+        "severity": "warning",
+        "message": "<div id=\"stats\"> is a timeline element that contains nested <div>. The timeline shows one row per top-level element, and the root composition is built only from sub-compositions.",
+        "selector": "#stats",
+        "dataAttributes": {},
+        "sourceFile": "/Users/almabetter/orca/workspaces/gscrapper/frigatebird/launch/video-v2/index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move <div id=\"stats\"> and its contents into a sub-composition file and mount it with data-composition-src."
+      },
+      {
+        "code": "nested_structure_needs_subcomposition",
+        "severity": "warning",
+        "message": "<div id=\"end\"> is a timeline element that contains nested <img id=\"end-icon\">. The timeline shows one row per top-level element, and the root composition is built only from sub-compositions.",
+        "selector": "#end",
+        "dataAttributes": {},
+        "sourceFile": "/Users/almabetter/orca/workspaces/gscrapper/frigatebird/launch/video-v2/index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move <div id=\"end\"> and its contents into a sub-composition file and mount it with data-composition-src."
+      }
+    ],
+    "filesScanned": 1
+  },
+  "runtime": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": []
+  },
+  "layout": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 1,
+    "infoCount": 0,
+    "findings": [
+      {
+        "code": "container_overflow",
+        "severity": "warning",
+        "time": 1.778,
+        "selector": "#scan",
+        "message": "Element extends outside a clipping layout container.",
+        "rect": {
+          "left": -222,
+          "top": 90,
+          "right": 1497,
+          "bottom": 1170,
+          "width": 1719,
+          "height": 1080
+        },
+        "containerSelector": "#scan-wrap",
+        "fixHint": "Resize/reposition the child or container, or mark intentional overflow with data-layout-allow-overflow.",
+        "containerRect": {
+          "left": 60,
+          "top": 90,
+          "right": 1360,
+          "bottom": 990,
+          "width": 1300,
+          "height": 900
+        },
+        "overflow": {
+          "left": 282,
+          "right": 137,
+          "bottom": 180
+        },
+        "dataAttributes": {
+          "data-hf-render-id": "scan",
+          "data-start": "0",
+          "data-duration": "28",
+          "data-media-start": "0",
+          "data-playback-rate": "4.5",
+          "data-track-index": "0",
+          "data-end": "28",
+          "data-has-audio": "false",
+          "data-hf-authored-opacity": ""
+        },
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": -222,
+          "y": 90,
+          "width": 1719,
+          "height": 1080
+        },
+        "firstSeen": 1.778,
+        "lastSeen": 26.667,
+        "occurrences": 8,
+        "heldMs": 0,
+        "times": [
+          1.778,
+          5.333,
+          8.889,
+          12.444,
+          16,
+          19.556,
+          23.111,
+          26.667
+        ]
+      }
+    ],
+    "duration": 32,
+    "samples": [
+      1.778,
+      5.333,
+      8.889,
+      12.444,
+      16,
+      19.556,
+      23.111,
+      26.667,
+      30.222
+    ],
+    "transitionSamples": [],
+    "transitionSamplesDropped": 0,
+    "tolerance": 2,
+    "totalIssueCount": 1,
+    "truncated": false,
+    "faceCheck": {
+      "ran": true,
+      "candidates": 0,
+      "faces": 0
+    }
+  },
+  "motion": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": false,
+    "samples": 0
+  },
+  "contrast": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 1,
+    "infoCount": 0,
+    "findings": [
+      {
+        "code": "contrast_aa_failure",
+        "severity": "warning",
+        "message": "Contrast is 2.98:1; WCAG AA requires 3:1.",
+        "text": "github.com/userisaziz/google-maps-leads-scraper",
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(124,140,255)",
+        "ratio": 2.98,
+        "requiredRatio": 3,
+        "suggestedColor": "rgb(73,73,73)",
+        "large": true,
+        "selector": "#end-url",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 430,
+          "y": 700,
+          "width": 1060,
+          "height": 101
+        },
+        "time": 30.222,
+        "times": [
+          30.222
+        ]
+      }
+    ],
+    "enabled": true,
+    "samples": [
+      1.778,
+      8.889,
+      16,
+      23.111,
+      30.222
+    ],
+    "checked": 15,
+    "passed": 14
+  },
+  "craft": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": true,
+    "step": 0.125,
+    "samples": 256
+  },
+  "audio": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": []
+  },
+  "hdr": {
+    "autoPromotion": null,
+    "inspection": "available"
+  },
+  "snapshots": {
+    "enabled": false,
+    "files": [],
+    "times": [],
+    "findingFiles": []
+  }
+}

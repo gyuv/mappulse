@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      :root {
+        --ground: #07080c;
+        --panel: #12151c;
+        --ink: #f5f6f8;
+        --muted: #9aa1b2;
+        --accent: #7c8cff;
+        --glow: rgba(124, 140, 255, 0.35);
+        --font-display: "Inter", sans-serif;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: var(--ground);
+      }
+      #root {
+        position: absolute;
+        inset: 0;
+        background:
+          radial-gradient(ellipse 900px 520px at 22% 40%, rgba(124, 140, 255, 0.18), transparent 70%),
+          radial-gradient(ellipse 700px 400px at 80% 90%, rgba(56, 189, 248, 0.10), transparent 70%),
+          var(--ground);
+        font-family: var(--font-display);
+        color: var(--ink);
+      }
+
+      /* Device frame around the real recording, with a soft glow like the inspiration. */
+      #frame {
+        position: absolute;
+        left: 60px;
+        top: 90px;
+        width: 1300px;
+        height: 900px;
+        border-radius: 28px;
+        border: 1.5px solid rgba(124, 140, 255, 0.55);
+        box-shadow: 0 0 60px var(--glow), 0 0 160px rgba(124, 140, 255, 0.15);
+        overflow: hidden;
+        background: var(--panel);
+      }
+      #scan {
+        position: absolute;
+        left: -282px;
+        top: 0;
+        width: 1719px;
+        height: 1080px;
+        object-fit: fill;
+      }
+      #scan-wrap {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1300px;
+        height: 900px;
+        overflow: hidden;
+      }
+
+      /* Headline style captions, one line of big type under the panel. */
+      .cap {
+        position: absolute;
+        left: 60px;
+        right: 60px;
+        top: 1010px;
+        font-size: 50px;
+        font-weight: 800;
+        line-height: 1.15;
+        letter-spacing: -0.025em;
+        text-align: left;
+      }
+      .cap .hl { color: var(--accent); }
+
+      /* Right column: stats and the line under them. */
+      #stats {
+        position: absolute;
+        left: 1420px;
+        right: 60px;
+        top: 260px;
+      }
+      .stat { margin-bottom: 40px; }
+      .stat .n {
+        font-size: 150px;
+        font-weight: 900;
+        line-height: 1;
+        letter-spacing: -0.045em;
+        background: linear-gradient(180deg, #ffffff, #aab4ff);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .stat .l {
+        margin-top: 8px;
+        font-size: 32px;
+        color: var(--muted);
+      }
+      #stats-src {
+        font-size: 28px;
+        line-height: 1.3;
+        color: var(--muted);
+      }
+
+      #note {
+        position: absolute;
+        left: 1420px;
+        right: 60px;
+        top: 120px;
+        font-size: 30px;
+        line-height: 1.3;
+        color: var(--muted);
+      }
+
+      /* End card */
+      #end {
+        position: absolute;
+        inset: 0;
+        background: var(--ground);
+      }
+      #end-icon {
+        position: absolute;
+        left: 50%;
+        top: 190px;
+        width: 220px;
+        height: 220px;
+        margin-left: -110px;
+        border-radius: 48px;
+        box-shadow: 0 0 80px var(--glow);
+      }
+      #end-name {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 450px;
+        text-align: center;
+        font-size: 100px;
+        font-weight: 900;
+        letter-spacing: -0.035em;
+      }
+      #end-sub {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 580px;
+        text-align: center;
+        font-size: 40px;
+        color: var(--muted);
+      }
+      #end-url {
+        position: absolute;
+        left: 50%;
+        top: 700px;
+        width: 1060px;
+        margin-left: -530px;
+        padding: 26px 0;
+        text-align: center;
+        font-size: 40px;
+        font-weight: 700;
+        border-radius: 20px;
+        background: #3d4fd6;
+        color: #fff;
+        box-shadow: 0 0 50px var(--glow);
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="32"
+      data-width="1920"
+      data-height="1080"
+    >
+      <div id="frame"></div>
+      <div id="scan-wrap" style="position:absolute; left:60px; top:90px; width:1300px; height:900px; overflow:hidden; border-radius:28px;">
+        <video
+          id="scan"
+          class="clip"
+          src="assets/scan.mp4"
+          muted
+          playsinline
+          data-start="0"
+          data-duration="28"
+          data-media-start="0"
+          data-playback-rate="4.5"
+          data-track-index="0"
+          data-layout-allow-overflow
+        ></video>
+      </div>
+
+      <p id="note" class="clip" data-start="0" data-duration="22.5" data-track-index="2">
+        A real scan, recorded in the app and shown at 4.5x speed.
+      </p>
+
+      <p id="c1" class="clip cap" data-start="0" data-duration="4.5" data-track-index="1">
+        One Google Maps search stops at <span class="hl">100 places.</span>
+      </p>
+      <p id="c2" class="clip cap" data-start="4.5" data-duration="5.5" data-track-index="1">
+        So the app searches the area <span class="hl">one tile at a time.</span>
+      </p>
+      <p id="c3" class="clip cap" data-start="10" data-duration="6.5" data-track-index="1">
+        Each business is checked for <span class="hl">emails and phones.</span>
+      </p>
+      <p id="c4" class="clip cap" data-start="16.5" data-duration="6" data-track-index="1">
+        Crowded tiles split into four, so <span class="hl">nothing hides.</span>
+      </p>
+
+      <div id="stats" class="clip" data-start="22.5" data-duration="5.5" data-track-index="1">
+        <div class="stat"><div class="n" id="s1">224</div><div class="l">leads found</div></div>
+        <div class="stat"><div class="n" id="s2">88</div><div class="l">with an email</div></div>
+        <div class="stat"><div class="n" id="s3">106 s</div><div class="l">start to finish</div></div>
+        <div id="stats-src">Real run: cafes in Dubai, 2.5 km, Quick strategy.</div>
+      </div>
+
+      <!-- Placeholder voiceover (macOS Samantha). Swap these files for the final human voice track. -->
+      <audio id="vo1" src="assets/vo/l1.wav" data-start="0.2" data-duration="3.03" data-volume="1" data-track-index="6"></audio>
+      <audio id="vo2" src="assets/vo/l2.wav" data-start="4.6" data-duration="2.88" data-volume="1" data-track-index="6"></audio>
+      <audio id="vo3" src="assets/vo/l3.wav" data-start="10.1" data-duration="3.53" data-volume="1" data-track-index="6"></audio>
+      <audio id="vo4" src="assets/vo/l4.wav" data-start="16.6" data-duration="3.74" data-volume="1" data-track-index="6"></audio>
+      <audio id="vo5a" src="assets/vo/l5a.wav" data-start="22.6" data-duration="2.94" data-volume="1" data-track-index="6"></audio>
+      <audio id="vo5b" src="assets/vo/l5b.wav" data-start="25.6" data-duration="2.68" data-volume="1" data-track-index="6"></audio>
+      <audio id="vo6" src="assets/vo/l6.wav" data-start="28.4" data-duration="3.03" data-volume="1" data-track-index="6"></audio>
+
+      <!-- Sound: CC0 music bed, pops on the numbers, impact on the end card. -->
+      <audio id="music" src="assets/music.mp3" data-start="0" data-duration="30.19" data-volume="0.6" data-track-index="4"></audio>
+      <audio id="sfx-pop-1" src="assets/sfx/pop1.wav" data-start="22.7" data-duration="0.5" data-volume="1" data-track-index="5"></audio>
+      <audio id="sfx-pop-2" src="assets/sfx/pop2.wav" data-start="23.2" data-duration="0.5" data-volume="1" data-track-index="5"></audio>
+      <audio id="sfx-pop-3" src="assets/sfx/pop3.wav" data-start="23.7" data-duration="0.5" data-volume="1" data-track-index="5"></audio>
+      <audio id="sfx-impact" src="assets/sfx/riser.wav" data-start="27.9" data-duration="4.13" data-volume="1" data-fade-out="1.2" data-track-index="5"></audio>
+
+      <div id="end" class="clip" data-start="28" data-duration="4" data-track-index="3">
+        <img id="end-icon" src="assets/icon.png" alt="Google Maps Leads Scraper icon" />
+        <div id="end-name">Google Maps Leads Scraper</div>
+        <div id="end-sub">Free and open source (MIT) · Windows, macOS, Linux</div>
+        <div id="end-url">github.com/userisaziz/google-maps-leads-scraper</div>
+      </div>
+    </div>
+
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      const IN = { opacity: 0, y: 24, filter: "blur(8px)" };
+      const SHOWN = { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.4, ease: "power3.out" };
+
+      [
+        ["#c1", 0, 4.5],
+        ["#c2", 4.5, 10],
+        ["#c3", 10, 16.5],
+        ["#c4", 16.5, 22.5],
+      ].forEach(([id, start, end]) => {
+        tl.fromTo(id, IN, SHOWN, start + 0.05);
+        tl.to(id, { opacity: 0, duration: 0.25, ease: "power2.in" }, end - 0.35);
+      });
+
+      ["#s1", "#s2", "#s3"].forEach((id, i) => {
+        tl.fromTo(
+          id,
+          { opacity: 0, y: 30, filter: "blur(10px)" },
+          { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.45, ease: "power3.out" },
+          22.7 + i * 0.5,
+        );
+      });
+      tl.fromTo("#stats-src", { opacity: 0 }, { opacity: 1, duration: 0.4, ease: "power2.out" }, 23.4);
+      tl.to("#stats", { opacity: 0, duration: 0.3, ease: "power2.in" }, 27.7);
+
+      tl.fromTo("#end-icon", { opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1, duration: 0.5, ease: "back.out(1.6)" }, 28.15);
+      tl.fromTo("#end-name", IN, SHOWN, 28.45);
+      tl.fromTo("#end-sub", IN, SHOWN, 28.75);
+      tl.fromTo("#end-url", IN, SHOWN, 29.1);
+
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>
