@@ -15,7 +15,7 @@ import { hasSystemChrome } from "./scraper/browser";
 import { JobIdSchema } from "./schemas";
 import { buildJob } from "./jobs-service";
 import { leadSource, runExport } from "./plugins/export-runner";
-import { getExporter, listPlugins, resolveBrowserEngine } from "./plugins/registry";
+import { getExporter, getInstallable, listPlugins, resolveBrowserEngine } from "./plugins/registry";
 import { PluginSettingsStore, type Cipher, type PluginSettings } from "./plugins/settings";
 import { identityContextOptions } from "./scraper/browser";
 import { runDetectors, type DetectorReport } from "./scraper/detectors";
@@ -422,9 +422,37 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
     return detectorRun;
   });
 
-  ipcMain.handle("plugins:openFolder", () => {
-    fs.mkdirSync(path.join(DATA_DIR, "plugins"), { recursive: true });
-    void shell.openPath(path.join(DATA_DIR, "plugins"));
+  /**
+   * Download an installable plugin (Camoufox) inside the app. Progress goes to
+   * the renderer as `plugins:install-progress`; the promise settles when the
+   * browser is unpacked and ready, so the UI can refresh the plugin list.
+   */
+  ipcMain.handle("plugins:install", async (_e, id: string) => {
+    const plugin = getInstallable(String(id));
+    if (!plugin) throw new Error(`"${id}" can't be installed from the app`);
+    const send = (p: object) => emit(getWindow(), "plugins:install-progress", { id, ...p });
+    let last = 0;
+    try {
+      await plugin.install((p) => {
+        if (p.phase === "download" && Date.now() - last < 200) return;
+        last = Date.now();
+        send(p);
+      });
+      send({ phase: "done", received: 0, total: 0 });
+      log.info(`Plugin ${id} installed`);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      log.warn(`Plugin ${id} install failed: ${message}`);
+      send({ phase: "error", received: 0, total: 0, message });
+      throw new Error(`Download failed: ${message}`, { cause: err });
+    }
+  });
+
+  ipcMain.handle("plugins:uninstall", async (_e, id: string) => {
+    const plugin = getInstallable(String(id));
+    if (!plugin) throw new Error(`"${id}" can't be removed from the app`);
+    await plugin.uninstall();
+    log.info(`Plugin ${id} removed`);
   });
 
   ipcMain.handle("mcp:status", () => mcpStatus());

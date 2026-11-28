@@ -18,7 +18,7 @@
  *     [--radius 2000] [--tiles 20] [--transport both|api|page] \
  *     [--delay 1500] [--hl en] [--proxy http://user:pass@host:port] [--headed]
  *     [--browser system-chrome|chromium|headless-shell] [--fingerprint]
- *     [--engine patchright-chrome|camoufox|cloakbrowser]
+ *     [--engine patchright-chrome|camoufox]
  *     [--transport all|api|page|impit]
  *
  * --fingerprint only prints what Google can see about the browser (UA, client

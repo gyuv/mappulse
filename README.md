@@ -199,7 +199,7 @@ Every swappable piece is a plugin with its licence and platforms declared, and S
 | Kind | Plugins |
 |------|---------|
 | HTTP client | Node fetch (default) · **impit** (Chrome TLS impersonation, bundled) |
-| Browser engine | **Chrome via Patchright** (default) · Camoufox (optional, Firefox) · Lightpanda (optional, JavaScript websites only, macOS/Linux) · CloakBrowser (optional, needs a licence) |
+| Browser engine | **Chrome via Patchright** (default) · Camoufox (Firefox, one-click download inside the app with a progress bar) |
 | Exporter | CSV · JSON · NDJSON · Webhook (HMAC-signed) · HubSpot · Google Sheets. Any of them can run automatically when a job completes |
 | AI agents (MCP) | The app serves MCP on `127.0.0.1` with a token: agents can find and filter leads, export them, and start, pause or stop scans. Claude Desktop can use a read-and-export stdio server |
 

@@ -43,8 +43,6 @@ export interface PluginSettings {
   searchTransport: SearchTransportSetting;
   exporters: Record<string, ExporterSettings>;
   mcp: McpSettings;
-  /** Plugin ids whose licence warning the user accepted. */
-  acceptedLicences: string[];
 }
 
 export interface Cipher {
@@ -64,7 +62,6 @@ export function defaultSettings(): PluginSettings {
     searchTransport: "api",
     exporters: {},
     mcp: { enabled: false, port: 7823, token: newToken(), allowControl: true },
-    acceptedLicences: [],
   };
 }
 
@@ -126,7 +123,6 @@ export class PluginSettingsStore {
       ...raw,
       mcp: { ...base.mcp, ...raw.mcp },
       exporters: raw.exporters ?? {},
-      acceptedLicences: raw.acceptedLicences ?? [],
     };
     const fresh = !raw.mcp?.token || raw.mcp.token.startsWith(ENC);
     if (fresh) s.mcp.token = newToken();
@@ -185,7 +181,6 @@ export class PluginSettingsStore {
       ...patch,
       mcp: { ...cur.mcp, ...patch.mcp, token: cur.mcp.token },
       exporters: { ...cur.exporters },
-      acceptedLicences: patch.acceptedLicences ?? cur.acceptedLicences,
     };
     for (const [id, ex] of Object.entries(patch.exporters ?? {})) {
       const prev = cur.exporters[id]?.config ?? {};

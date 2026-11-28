@@ -16,6 +16,7 @@ import {
   type BrowserRole,
   type ExporterPlugin,
   type HttpClientPlugin,
+  type InstallablePlugin,
   type PluginInfo,
   type PluginStatus,
 } from "./types";
@@ -41,6 +42,10 @@ export function statusOf(p: AnyPlugin): PluginStatus {
 export function pluginInfo(p: AnyPlugin): PluginInfo {
   const info: PluginInfo = { ...p.meta, status: statusOf(p) };
   if ("roles" in p) info.roles = p.roles;
+  if ("installable" in p && p.installable) {
+    info.installable = true;
+    info.installSizeHint = p.installSizeHint;
+  }
   if ("target" in p) {
     info.target = p.target;
     info.fileExtension = p.fileExtension;
@@ -84,6 +89,13 @@ export function resolveBrowserEngine(
   role: BrowserRole
 ): Resolved<BrowserEnginePlugin> {
   return resolve(BROWSER_ENGINES, id, patchrightChrome, (p) => p.roles.includes(role));
+}
+
+export function getInstallable(
+  id: string
+): (BrowserEnginePlugin & Required<InstallablePlugin>) | undefined {
+  const p = BROWSER_ENGINES.find((e) => e.meta.id === id);
+  return p?.installable ? (p as BrowserEnginePlugin & Required<InstallablePlugin>) : undefined;
 }
 
 export function getExporter(id: string): ExporterPlugin | undefined {

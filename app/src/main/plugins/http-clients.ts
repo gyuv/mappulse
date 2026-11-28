@@ -16,7 +16,6 @@ import type {
   HttpSession,
   PluginStatus,
 } from "./types";
-import { resolveOptional } from "./optional-module";
 
 const DEFAULT_MAX_BYTES = 3 * 1024 * 1024;
 
@@ -148,8 +147,6 @@ function loadImpit(): ImpitModule {
 }
 
 export function impitStatus(): PluginStatus {
-  if (!resolveOptional("impit"))
-    return { available: false, reason: "The impit package is not installed." };
   try {
     loadImpit();
     return { available: true };

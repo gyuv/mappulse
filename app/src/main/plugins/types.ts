@@ -25,11 +25,6 @@ export interface PluginMeta {
   homepage?: string;
   /** Platforms the plugin can run on. */
   platforms: readonly Platform[];
-  /**
-   * Shown next to the plugin when using it carries a legal or distribution
-   * caveat the user must accept (AGPL, proprietary binaries, …).
-   */
-  licenceWarning?: string;
 }
 
 export interface PluginStatus {
@@ -97,8 +92,7 @@ export interface EngineLaunchOptions {
 
 export interface EngineBrowser {
   /**
-   * A Playwright-API browser. Engines built on playwright-core (Camoufox,
-   * CloakBrowser) return structurally identical objects; they are typed as
+   * A Playwright-API browser. Engines built on playwright-core (Camoufox) return structurally identical objects; they are typed as
    * Patchright's Browser so the rest of the engine stays unchanged.
    */
   browser: Browser;
@@ -114,7 +108,24 @@ export interface EngineBrowser {
   close(): Promise<void>;
 }
 
-export interface BrowserEnginePlugin extends Plugin {
+export interface InstallProgress {
+  /** prepare: resolving the build · download: bytes flowing · unpack: verify + extract. */
+  phase: "prepare" | "download" | "unpack" | "done";
+  received: number;
+  /** 0 when the size isn't known yet. */
+  total: number;
+}
+
+/** A plugin whose binary is downloaded by the user, in the app, on demand. */
+export interface InstallablePlugin {
+  readonly installable: true;
+  /** Shown on the download button before the real size is known. */
+  readonly installSizeHint: string;
+  install(onProgress: (p: InstallProgress) => void): Promise<void>;
+  uninstall(): Promise<void>;
+}
+
+export interface BrowserEnginePlugin extends Plugin, Partial<InstallablePlugin> {
   readonly roles: readonly BrowserRole[];
   launch(o: EngineLaunchOptions): Promise<EngineBrowser>;
 }
@@ -177,6 +188,9 @@ export type AnyPlugin = HttpClientPlugin | BrowserEnginePlugin | ExporterPlugin;
 export interface PluginInfo extends PluginMeta {
   status: PluginStatus;
   roles?: readonly BrowserRole[];
+  /** Can be downloaded and removed from inside the app. */
+  installable?: boolean;
+  installSizeHint?: string;
   target?: "file" | "remote";
   fileExtension?: string;
   configFields?: readonly ConfigField[];

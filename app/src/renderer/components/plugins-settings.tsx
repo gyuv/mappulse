@@ -1,15 +1,15 @@
 import {
-  AlertTriangle,
   Check,
   ChevronDown,
   Copy,
+  Download,
   ExternalLink,
-  FolderOpen,
   Loader2,
   Play,
   RefreshCw,
   Save,
   ShieldCheck,
+  Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -17,6 +17,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -28,6 +36,13 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  isInstalling,
+  onInstallDone,
+  startInstall,
+  usePluginInstalls,
+  type InstallState,
+} from "@/hooks/use-plugin-install";
 import {
   api,
   onEvent,
@@ -55,6 +70,81 @@ function StatusBadge({ plugin }: { plugin: PluginInfo }) {
   );
 }
 
+const mb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1_000_000))} MB`;
+
+/** Plugins that are downloaded from inside the app and aren't there yet. */
+const needsDownload = (p: PluginInfo) => !!p.installable && !p.status.available;
+
+function ProgressBar({ value }: { value: number | null }) {
+  return (
+    <div
+      className="h-1.5 overflow-hidden rounded-full bg-[var(--color-fill-2)]"
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={value === null ? undefined : Math.round(value)}
+    >
+      {value === null ? (
+        <div className="h-full w-1/3 rounded-full bg-[var(--text-accent)] motion-safe:animate-pulse" />
+      ) : (
+        <div
+          className="h-full rounded-full bg-[var(--text-accent)] transition-[width] duration-200"
+          style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
+        />
+      )}
+    </div>
+  );
+}
+
+function progressText(s: InstallState): string {
+  if (s.phase === "prepare") return "Preparing…";
+  if (s.phase === "unpack") return "Verifying and unpacking…";
+  if (s.total > 0) {
+    const pct = Math.min(100, Math.round((s.received / s.total) * 100));
+    return `${mb(s.received)} of ${mb(s.total)} · ${pct}%`;
+  }
+  return s.received > 0 ? `${mb(s.received)} downloaded` : "Downloading…";
+}
+
+/**
+ * Download button for an installable plugin, replaced by live progress while
+ * it downloads and by the error + Retry if it fails.
+ */
+function DownloadControl({ plugin }: { plugin: PluginInfo }) {
+  const installs = usePluginInstalls();
+  const state = installs.get(plugin.id);
+  const anyRunning = [...installs.values()].some(isInstalling);
+
+  if (state && isInstalling(state)) {
+    const determinate = state.phase === "download" && state.total > 0;
+    return (
+      <div className="w-full space-y-1.5">
+        <ProgressBar value={determinate ? (state.received / state.total) * 100 : null} />
+        <p className="text-xs text-muted-foreground" aria-live="polite">
+          {plugin.name}: {progressText(state)}
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-1.5">
+      {state?.phase === "error" && (
+        <p className="break-words text-xs text-destructive">{state.message}</p>
+      )}
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={anyRunning}
+        onClick={() => void startInstall(plugin.id, plugin.name)}
+      >
+        {state?.phase === "error" ? <RefreshCw /> : <Download />}
+        {state?.phase === "error" ? "Retry" : "Download"}
+        {state?.phase !== "error" && plugin.installSizeHint && ` (${plugin.installSizeHint})`}
+      </Button>
+    </div>
+  );
+}
+
 // ─── Engines ────────────────────────────────────────────────────────────────
 
 type EngineField = "googleBrowser" | "enrichBrowser" | "enrichHttp";
@@ -64,14 +154,12 @@ function PluginSelect({
   hint,
   value,
   options,
-  accepted,
   onPick,
 }: {
   label: string;
   hint: string;
   value: string;
   options: PluginInfo[];
-  accepted: string[];
   onPick: (id: string) => void;
 }) {
   const current = options.find((o) => o.id === value);
@@ -86,14 +174,14 @@ function PluginSelect({
           {options.map((o) => (
             <SelectItem key={o.id} value={o.id} disabled={!o.status.available} className="text-xs">
               {o.name}
-              {!o.status.available && " · unavailable"}
-              {o.licenceWarning && !accepted.includes(o.id) && " · licence"}
+              {!o.status.available &&
+                (needsDownload(o) ? " — download required" : " · unavailable")}
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
       <Hint>{hint}</Hint>
-      {current && !current.status.available && (
+      {current && !current.status.available && !needsDownload(current) && (
         <p className="text-xs text-warning">{current.status.reason}</p>
       )}
     </div>
@@ -109,21 +197,16 @@ function EnginesCard({
   settings: PluginSettings;
   save: (patch: Partial<PluginSettings>) => Promise<void>;
 }) {
-  const [pending, setPending] = useState<{ field: EngineField; plugin: PluginInfo } | null>(null);
   const engines = plugins.filter((p) => p.kind === "browser-engine");
   const http = plugins.filter((p) => p.kind === "http-client");
   const impit = plugins.find((p) => p.id === "impit");
 
   const pick = (field: EngineField, id: string) => {
     const plugin = plugins.find((p) => p.id === id);
-    if (!plugin) return;
-    if (plugin.licenceWarning && !settings.acceptedLicences.includes(id)) {
-      setPending({ field, plugin });
-      return;
-    }
-    setPending(null);
+    if (!plugin || !plugin.status.available) return;
     void save({ [field]: id });
   };
+  const downloads = engines.filter(needsDownload);
 
   return (
     <Card>
@@ -140,7 +223,6 @@ function EnginesCard({
           hint="Warms up Google sessions, opens place pages, and runs browser-fetch searches."
           value={settings.googleBrowser}
           options={engines.filter((p) => p.roles?.includes("google"))}
-          accepted={settings.acceptedLicences}
           onPick={(id) => pick("googleBrowser", id)}
         />
         <PluginSelect
@@ -148,7 +230,6 @@ function EnginesCard({
           hint="Renders business websites that show nothing without JavaScript, while looking for emails. Never used for Google."
           value={settings.enrichBrowser}
           options={engines.filter((p) => p.roles?.includes("enrich"))}
-          accepted={settings.acceptedLicences}
           onPick={(id) => pick("enrichBrowser", id)}
         />
         <PluginSelect
@@ -156,7 +237,6 @@ function EnginesCard({
           hint="Fetches business websites. impit's connection looks like Chrome's, so fewer sites block it."
           value={settings.enrichHttp}
           options={http}
-          accepted={settings.acceptedLicences}
           onPick={(id) => pick("enrichHttp", id)}
         />
         <div className="space-y-1.5">
@@ -185,33 +265,19 @@ function EnginesCard({
           <Hint>New scans start with this method. You can still change it per scan.</Hint>
         </div>
 
-        {pending && (
-          <div className="space-y-2 rounded-[var(--radius-control)] bg-[var(--tint-warning)] p-3 text-xs text-[var(--text-warning)]">
-            <div className="flex items-center gap-1.5 font-medium">
-              <AlertTriangle className="h-3.5 w-3.5" />
-              {pending.plugin.name}: licence
+        {downloads.map((p) => (
+          <div
+            key={p.id}
+            className="space-y-2 rounded-[var(--radius-control)] bg-[var(--color-fill-1)] p-3"
+          >
+            <div className="text-xs">
+              <span className="font-medium">{p.name}</span>
+              <span className="text-muted-foreground"> · not downloaded yet</span>
             </div>
-            <p>{pending.plugin.licenceWarning}</p>
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                onClick={() => {
-                  const p = pending;
-                  setPending(null);
-                  void save({
-                    acceptedLicences: [...settings.acceptedLicences, p.plugin.id],
-                    [p.field]: p.plugin.id,
-                  });
-                }}
-              >
-                <Check />I understand
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => setPending(null)}>
-                Cancel
-              </Button>
-            </div>
+            <Hint>{p.description}</Hint>
+            <DownloadControl plugin={p} />
           </div>
-        )}
+        ))}
       </CardContent>
     </Card>
   );
@@ -225,20 +291,51 @@ const KIND_LABEL: Record<PluginInfo["kind"], string> = {
   exporter: "Exporter",
 };
 
-function PluginListCard({ plugins }: { plugins: PluginInfo[] }) {
+function PluginListCard({
+  plugins,
+  settings,
+  save,
+  reload,
+}: {
+  plugins: PluginInfo[];
+  settings: PluginSettings;
+  save: (patch: Partial<PluginSettings>) => Promise<void>;
+  reload: () => void;
+}) {
+  const [removing, setRemoving] = useState<PluginInfo | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const remove = async (p: PluginInfo) => {
+    setBusy(true);
+    try {
+      await api.uninstallPlugin(p.id);
+      // Anything pointing at the removed engine goes back to Chrome.
+      const reset: Partial<PluginSettings> = {};
+      if (settings.googleBrowser === p.id) reset.googleBrowser = "patchright-chrome";
+      if (settings.enrichBrowser === p.id) reset.enrichBrowser = "patchright-chrome";
+      if (Object.keys(reset).length > 0) await save(reset);
+      toast.success(`${p.name} removed`);
+      setRemoving(null);
+      reload();
+    } catch (err) {
+      toast.error(`Could not remove ${p.name}: ${errText(err)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="text-sm">Installed plugins</CardTitle>
         <CardDescription className="text-xs">
-          Optional packages (Camoufox, CloakBrowser) and binaries (Lightpanda in <code>bin/</code>)
-          go in the plugins folder; the app picks them up without a rebuild.
+          Everything the app can use. Optional browsers download here, inside the app.
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent>
         <div className="divide-y divide-[var(--color-rule)]">
           {plugins.map((p) => (
-            <div key={p.id} className="space-y-0.5 py-2 first:pt-0">
+            <div key={p.id} className="space-y-1.5 py-2 first:pt-0">
               <div className="flex items-center gap-2 text-xs">
                 <span className="font-medium">{p.name}</span>
                 <span className="text-muted-foreground">{KIND_LABEL[p.kind]}</span>
@@ -255,24 +352,61 @@ function PluginListCard({ plugins }: { plugins: PluginInfo[] }) {
                       <ExternalLink className="h-3.5 w-3.5" />
                     </a>
                   )}
-                  <StatusBadge plugin={p} />
+                  {needsDownload(p) ? (
+                    <Badge variant="secondary">not downloaded</Badge>
+                  ) : (
+                    <StatusBadge plugin={p} />
+                  )}
+                  {p.installable && p.status.available && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label={`Remove ${p.name}`}
+                      onClick={() => setRemoving(p)}
+                    >
+                      <Trash2 />
+                      Remove
+                    </Button>
+                  )}
                 </span>
               </div>
-              {!p.status.available && p.status.reason && (
-                <p className="break-all text-xs text-muted-foreground">{p.status.reason}</p>
+              {needsDownload(p) ? (
+                <DownloadControl plugin={p} />
+              ) : (
+                !p.status.available &&
+                p.status.reason && (
+                  <p className="break-words text-xs text-muted-foreground">{p.status.reason}</p>
+                )
               )}
             </div>
           ))}
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => void api.openPluginFolder().catch((e) => toast.error(errText(e)))}
-        >
-          <FolderOpen />
-          Open plugins folder
-        </Button>
       </CardContent>
+
+      <Dialog open={!!removing} onOpenChange={(o) => !o && !busy && setRemoving(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Remove {removing?.name}?</DialogTitle>
+            <DialogDescription>
+              This deletes the downloaded browser from your computer. Scans that use it switch back
+              to Chrome. You can download it again at any time.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" disabled={busy} onClick={() => setRemoving(null)}>
+              Keep
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={busy}
+              onClick={() => removing && void remove(removing)}
+            >
+              {busy ? <Loader2 className="motion-safe:animate-spin" /> : <Trash2 />}
+              Remove
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }
@@ -757,6 +891,9 @@ export function PluginsSettings() {
       .catch((e) => setError(errText(e)));
   }, []);
   useEffect(load, [load]);
+  // A download that finishes (even after leaving and re-entering Settings)
+  // makes the engine selectable straight away.
+  useEffect(() => onInstallDone(load), [load]);
 
   const save = useCallback(async (patch: Partial<PluginSettings>) => {
     try {
@@ -791,7 +928,7 @@ export function PluginsSettings() {
       <ExportersCard plugins={plugins} settings={settings} save={save} />
       <McpCard settings={settings} save={save} />
       <DetectorsCard />
-      <PluginListCard plugins={plugins} />
+      <PluginListCard plugins={plugins} settings={settings} save={save} reload={load} />
     </>
   );
 }

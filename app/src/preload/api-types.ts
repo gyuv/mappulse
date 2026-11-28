@@ -141,6 +141,7 @@ export type ApiEvent =
   | "plugins:export-failed"
   | "plugins:export-progress"
   | "plugins:detector-site"
+  | "plugins:install-progress"
   | "mcp:status";
 
 // ─── Plugins (mirrors src/main/plugins/types.ts) ───────────────────────────
@@ -171,9 +172,11 @@ export interface PluginInfo {
   licence: string;
   homepage?: string;
   platforms: string[];
-  licenceWarning?: string;
   status: PluginStatus;
   roles?: BrowserRole[];
+  /** Can be downloaded and removed from inside the app. */
+  installable?: boolean;
+  installSizeHint?: string;
   target?: "file" | "remote";
   fileExtension?: string;
   configFields?: ConfigField[];
@@ -188,7 +191,6 @@ export interface PluginSettings {
   searchTransport: "api" | "page" | "impit";
   exporters: Record<string, { config: ExporterConfig; autoOnComplete: boolean }>;
   mcp: { enabled: boolean; port: number; token: string; allowControl: boolean };
-  acceptedLicences: string[];
 }
 
 /**
@@ -197,6 +199,17 @@ export interface PluginSettings {
  * because this file is types-only.
  */
 export type SecretMask = "••••••••";
+
+/** Payload of the `plugins:install-progress` event. */
+export interface InstallProgressEvent {
+  id: string;
+  /** prepare: resolving the build · download · unpack: verify + extract · done · error. */
+  phase: "prepare" | "download" | "unpack" | "done" | "error";
+  received: number;
+  /** 0 until the size is known. */
+  total: number;
+  message?: string;
+}
 
 export interface ExportResult {
   exported: number;
@@ -258,7 +271,9 @@ export interface ApiInterface {
   /** Export a job with a plugin; null when the user cancelled the save dialog. */
   exportWith(jobId: string, exporterId: string): Promise<ExportResult | null>;
   runDetectors(): Promise<DetectorReport>;
-  openPluginFolder(): Promise<void>;
+  /** Download an installable plugin; resolves once it is ready to use. */
+  installPlugin(id: string): Promise<void>;
+  uninstallPlugin(id: string): Promise<void>;
   getMcpStatus(): Promise<McpStatus>;
   getMcpToken(): Promise<string>;
   regenerateMcpToken(): Promise<McpStatus>;

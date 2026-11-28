@@ -1,7 +1,8 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { resolveBrowserEngine, resolveHttpClient, listPlugins } from "./registry";
+import { getInstallable, listPlugins, resolveBrowserEngine, resolveHttpClient } from "./registry";
+import { camoufoxLocale } from "./browser-engines";
 import { PluginSettingsStore, SECRET_MASK, type Cipher } from "./settings";
 
 const rot: Cipher = {
@@ -96,33 +97,54 @@ describe("registry", () => {
   it("falls back to the default with a reason instead of failing", () => {
     expect(resolveHttpClient(undefined).plugin.meta.id).toBe("node");
     expect(resolveHttpClient("bogus")).toMatchObject({ fallbackReason: 'Unknown plugin "bogus"' });
-    // Lightpanda is an enrichment-only engine.
-    expect(resolveBrowserEngine("lightpanda", "google").plugin.meta.id).toBe("patchright-chrome");
-    expect(resolveBrowserEngine("lightpanda", "google").fallbackReason).toMatch(/can't be used/);
+    // Camoufox is not downloaded in the test environment.
+    const cf = resolveBrowserEngine("camoufox", "google");
+    expect(cf.plugin.meta.id).toBe("patchright-chrome");
+    expect(cf.fallbackReason).toMatch(/unavailable: Not downloaded/);
   });
 
-  it("lists every plugin with a status and flags licence caveats", () => {
+  it("lists the plugins that ship, none with licences we can't distribute under", () => {
     const all = listPlugins();
-    expect(all.map((p) => p.id)).toEqual(
-      expect.arrayContaining([
-        "node",
-        "impit",
-        "patchright-chrome",
+    expect(all.map((p) => p.id).sort()).toEqual(
+      [
         "camoufox",
-        "lightpanda",
-        "cloakbrowser",
         "csv",
-        "hubspot",
         "google-sheets",
+        "hubspot",
+        "impit",
+        "json",
+        "ndjson",
+        "node",
+        "patchright-chrome",
         "webhook",
-      ])
+      ].sort()
     );
-    expect(all.find((p) => p.id === "cloakbrowser")!.licenceWarning).toMatch(/OEM/);
-    expect(all.find((p) => p.id === "lightpanda")!.licence).toBe("AGPL-3.0");
-    for (const p of all) expect(typeof p.status.available).toBe("boolean");
+    for (const p of all) {
+      expect(p.licence).not.toMatch(/AGPL|GPL-3|proprietary/i);
+      expect(typeof p.status.available).toBe("boolean");
+    }
+  });
+
+  it("offers Camoufox as an in-app download, not a terminal install", () => {
+    const cf = listPlugins().find((p) => p.id === "camoufox")!;
+    expect(cf.installable).toBe(true);
+    expect(cf.installSizeHint).toMatch(/MB/);
+    expect(cf.status.reason).not.toMatch(/npm|npx|terminal|folder/i);
+    expect(getInstallable("camoufox")).toBeDefined();
+    expect(getInstallable("impit")).toBeUndefined();
   });
 
   it("impit loads its native module on this platform", () => {
     expect(resolveHttpClient("impit").fallbackReason).toBeUndefined();
+  });
+});
+
+describe("camoufoxLocale", () => {
+  it("gives Camoufox a full locale (its language-only lookup crashes)", () => {
+    expect(camoufoxLocale("de")).toBe("de-DE");
+    expect(camoufoxLocale("pt")).toBe("pt-BR");
+    expect(camoufoxLocale("en-gb")).toBe("en-GB");
+    expect(camoufoxLocale("xx")).toBeUndefined();
+    expect(camoufoxLocale(undefined)).toBeUndefined();
   });
 });

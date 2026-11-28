@@ -12,6 +12,10 @@ files:
   - dist/**/*
   - node_modules/**/*
   - "!node_modules/patchright/.local-browsers/**/*"
+# Native SQLite (Camoufox's WebGL database) can't read files inside app.asar,
+# so dependencies ship as real files; the app's own code stays in the asar.
+asarUnpack:
+  - node_modules/**/*
 win:
   target:
     - target: nsis

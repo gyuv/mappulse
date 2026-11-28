@@ -41,17 +41,20 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Install Camoufox
-        if: inputs.engine == 'camoufox'
-        run: |
-          npm i --prefix "$HOME/.gmaps-scraper/plugins" camoufox-js playwright-core@1.62
-          npx --prefix "$HOME/.gmaps-scraper/plugins" camoufox-js fetch
-
       - name: Build
         run: npm run build:main
 
+      - name: Download Camoufox
+        if: inputs.engine == 'camoufox'
+        run: node -e 'require("./dist/main/plugins/browser-engines.js").camoufox.install(() => {}).then(() => console.log("installed"))'
+
       - name: Run detectors
-        run: node dist/main/probe.js --detectors --engine "${{ inputs.engine || 'patchright-chrome' }}" --out detector-report
+        run: |
+          if [ "${{ inputs.engine }}" = "camoufox" ]; then
+            ELECTRON_RUN_AS_NODE=1 npx electron dist/main/probe.js --detectors --engine camoufox --out detector-report
+          else
+            node dist/main/probe.js --detectors --engine patchright-chrome --out detector-report
+          fi
 
       - uses: actions/upload-artifact@v4
         if: always()

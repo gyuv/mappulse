@@ -26,6 +26,7 @@ export type {
   DetectorSiteResult,
   ExporterConfig,
   ExportResult,
+  InstallProgressEvent,
   Job,
   McpStatus,
   PluginInfo,
@@ -99,7 +100,8 @@ export const api = {
   exportWith: (jobId: string, exporterId: string): Promise<ExportResult | null> =>
     callApi((a) => a.exportWith(jobId, exporterId)),
   runDetectors: (): Promise<DetectorReport> => callApi((a) => a.runDetectors()),
-  openPluginFolder: (): Promise<void> => callApi((a) => a.openPluginFolder()),
+  installPlugin: (id: string): Promise<void> => callApi((a) => a.installPlugin(id)),
+  uninstallPlugin: (id: string): Promise<void> => callApi((a) => a.uninstallPlugin(id)),
   getMcpStatus: (): Promise<McpStatus> => callApi((a) => a.getMcpStatus()),
   getMcpToken: (): Promise<string> => callApi((a) => a.getMcpToken()),
   regenerateMcpToken: (): Promise<McpStatus> => callApi((a) => a.regenerateMcpToken()),

@@ -191,7 +191,7 @@ async function readUserAgent(browser: Browser): Promise<string> {
 
 /**
  * Any launched browser an identity can live in. Engines that spoof their own
- * fingerprint (Camoufox, CloakBrowser) set managesFingerprint so we don't
+ * fingerprint (Camoufox) set managesFingerprint so we don't
  * override their UA and viewport with values that contradict it.
  */
 export interface IdentityBrowser {

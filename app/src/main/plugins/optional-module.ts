@@ -1,63 +1,31 @@
 /**
- * Load packages that are NOT bundled by default (Camoufox, CloakBrowser).
+ * Where plugin downloads live, and a loader for ESM-only packages.
  *
- * They are heavy (their own browser builds) and carry licences we don't want
- * to ship by default, so they are resolved at runtime from, in order:
- *   1. the app's own node_modules (a build made with them installed), then
- *   2. `~/.gmaps-scraper/plugins/node_modules` (or GMAPS_PLUGIN_DIR), where a
- *      user can `npm i camoufox-js playwright-core` without rebuilding the app.
+ * Plugin code (Camoufox's JavaScript) ships inside the app; the large
+ * binaries it drives (the Camoufox browser) are downloaded by the user from
+ * Settings → Plugins into `pluginDir()`, never into the app bundle.
  */
-import { createRequire } from "module";
+import fs from "fs";
 import os from "os";
 import path from "path";
+import { pathToFileURL } from "url";
 
 export function pluginDir(): string {
   return process.env.GMAPS_PLUGIN_DIR || path.join(os.homedir(), ".gmaps-scraper", "plugins");
 }
 
-function requirers(): NodeRequire[] {
-  return [
-    require,
-    createRequire(path.join(pluginDir(), "node_modules", "_resolver.js")),
-    createRequire(path.join(pluginDir(), "_resolver.js")),
-  ];
-}
-
-/** Resolved path of a package, or null when it isn't installed anywhere. */
-export function resolveOptional(name: string): string | null {
-  for (const r of requirers()) {
-    try {
-      return r.resolve(name);
-    } catch {
-      /* try the next location */
-    }
-  }
-  return null;
-}
-
-/** require() an optional package; throws a message that says where to install it. */
-export function requireOptional<T>(name: string): T {
-  const resolved = resolveOptional(name);
-  if (!resolved)
-    throw new Error(
-      `Optional package "${name}" is not installed. Run: npm i --prefix "${pluginDir()}" ${name}`
-    );
-  // eslint-disable-next-line @typescript-eslint/no-require-imports -- runtime-resolved optional dependency
-  return require(resolved) as T;
-}
-
 /**
- * Dynamic import that TypeScript's CommonJS output won't rewrite to require(),
- * for ESM-only packages.
+ * import() of an ESM-only package from a CommonJS build. A literal import()
+ * would be compiled to require() by tsc and fail on ESM, so the specifier goes
+ * through a real dynamic import. Resolves from the app's own node_modules.
  */
-export async function importOptional<T>(name: string): Promise<T> {
-  const resolved = resolveOptional(name);
-  if (!resolved)
-    throw new Error(
-      `Optional package "${name}" is not installed. Run: npm i --prefix "${pluginDir()}" ${name}`
-    );
+export async function importEsm<T>(name: string): Promise<T> {
+  let resolved = require.resolve(name);
+  // Packaged: native code (SQLite) can't read inside app.asar, so load the
+  // package from its real, unpacked copy and let it find its files there.
+  const unpacked = resolved.replace(/app\.asar(?=[\\/])/, "app.asar.unpacked");
+  if (unpacked !== resolved && fs.existsSync(unpacked)) resolved = unpacked;
   // eslint-disable-next-line @typescript-eslint/no-implied-eval -- a real import() for ESM-only packages; tsc's CommonJS output would turn a literal import() into require()
   const dynamicImport = new Function("s", "return import(s)") as (s: string) => Promise<T>;
-  const { pathToFileURL } = await import("url");
   return dynamicImport(pathToFileURL(resolved).href);
 }

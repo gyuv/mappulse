@@ -95,7 +95,7 @@ function resolveTransport(
 
 /**
  * The browser used to render JavaScript-only business websites. When it is a
- * different engine from the Google one (e.g. Lightpanda), it is launched
+ * different engine from the Google one (e.g. Camoufox), it is launched
  * lazily on first need, once per job, and falls back to the Google browser if
  * it can't start or a page fails.
  */
@@ -735,7 +735,7 @@ export class ScraperEngine {
       method = "http";
       if (http.needsBrowser && !o.fastMode && !o.signal.aborted) {
         method = "browser";
-        // A separate enrichment engine (Lightpanda) first; Chrome if it can't.
+        // A separate enrichment engine (Camoufox) first; Chrome if it can't.
         const rendered = o.enrichRenderer.separate
           ? await abortable(o.enrichRenderer.render(entry.webSite), o.signal)
           : null;
