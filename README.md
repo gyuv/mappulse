@@ -189,6 +189,26 @@ Each scraped business includes 30+ data points:
 | Smart blocking response | Consent walls are accepted automatically; 429s honour `Retry-After`; repeated blocks pause the job and auto-resume after 20–60 min instead of hammering Google |
 | Proxies | http / https / socks5 with username and password; each proxy health-checked with a reason (auth, blocked, unreachable). Website checks go direct, saving proxy bandwidth |
 | Browser crash recovery | Relaunches the browser and continues |
+| Chrome-TLS HTTP (`impit`) | Optional search transport and website client that sends Chrome's own TLS, HTTP/2 and header fingerprint, with no browser process |
+| Bot-detector check | Settings → Plugins (or `npm run probe -- --detectors`) runs public fingerprint test pages against the shipped browser; a weekly CI job catches regressions |
+
+### Plugins and integrations
+
+Every swappable piece is a plugin with its licence and platforms declared, and Settings → Plugins only offers what can run on your machine. Full design and measurements: [`docs/PLUGINS_PLAN.md`](docs/PLUGINS_PLAN.md).
+
+| Kind | Plugins |
+|------|---------|
+| HTTP client | Node fetch (default) · **impit** (Chrome TLS impersonation, bundled) |
+| Browser engine | **Chrome via Patchright** (default) · Camoufox (optional, Firefox) · Lightpanda (optional, JavaScript websites only, macOS/Linux) · CloakBrowser (optional, needs a licence) |
+| Exporter | CSV · JSON · NDJSON · Webhook (HMAC-signed) · HubSpot · Google Sheets. Any of them can run automatically when a job completes |
+| AI agents (MCP) | The app serves MCP on `127.0.0.1` with a token: agents can find and filter leads, export them, and start, pause or stop scans. Claude Desktop can use a read-and-export stdio server |
+
+Connect Claude Code to the running app (Settings → Plugins → AI agents copies this with your token):
+
+```bash
+claude mcp add --transport http google-maps-leads http://127.0.0.1:7823/mcp \
+  --header "Authorization: Bearer <token>"
+```
 
 ### Desktop app
 
@@ -259,6 +279,8 @@ CI runs all of these on every pull request.
 ```bash
 npm run probe -- --keyword "dentist" --lat 25.08 --lon 55.14 --tiles 20
 npm run probe -- --keyword x --lat 25.08 --lon 55.14 --fingerprint   # what Google can see about the browser
+npm run probe -- --keyword "cafe" --lat 25.08 --lon 55.14 --transport all   # api vs page vs impit
+npm run probe -- --detectors --out detector-report                        # bot-detector pages, no Google traffic
 ```
 
 Scans a few tiles with no retries and prints each search's outcome, HTTP status, size and latency, stopping early if Google starts blocking. Use it to check whether a connection or proxy is being rate-limited before running a big job.

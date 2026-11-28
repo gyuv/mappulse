@@ -1,0 +1,231 @@
+import fs from "fs";
+import os from "os";
+import path from "path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { emptyEntry, type Entry } from "../scraper/entry";
+import type { JobRecord } from "../store/jobs";
+import { ScanStore } from "../store/scan-store";
+import { startMcpHttpServer } from "./http-server";
+import { createMcpServer, type McpBackend } from "./tools";
+
+let nativeAvailable = true;
+try {
+  new ScanStore(":memory:").close();
+} catch {
+  nativeAvailable = false;
+}
+
+const JOB: JobRecord = {
+  id: "11111111-1111-4111-8111-111111111111",
+  name: "Cafes Dubai",
+  date: "2026-11-27T10:00:00.000Z",
+  status: "completed",
+  data: { keywords: ["cafe"], lat: "25.08", lon: "55.14", radius: 2000, strategy: "quick" },
+};
+
+function entry(i: number, over: Partial<Entry> = {}): Entry {
+  return {
+    ...emptyEntry(),
+    dataId: `0x1:0x${i}`,
+    title: `Cafe ${i}`,
+    category: i % 2 ? "Cafe" : "Bakery",
+    latitude: 25,
+    longitude: 55,
+    reviewRating: 3 + (i % 3),
+    reviewCount: i * 5,
+    webSite: i % 3 ? `https://cafe${i}.ae` : "",
+    ...over,
+  };
+}
+
+function backend(store: ScanStore, extra: Partial<McpBackend> = {}): McpBackend {
+  return {
+    jobs: { all: () => [JOB], get: (id) => (id === JOB.id ? JOB : undefined) },
+    places: store,
+    exportDir: fs.mkdtempSync(path.join(os.tmpdir(), "mcp-exp-")),
+    exporterConfig: () => ({}),
+    version: "test",
+    ...extra,
+  };
+}
+
+async function connect(b: McpBackend): Promise<Client> {
+  const [clientT, serverT] = InMemoryTransport.createLinkedPair();
+  await createMcpServer(b).connect(serverT);
+  const client = new Client({ name: "test", version: "1" });
+  await client.connect(clientT);
+  return client;
+}
+
+function parse(res: unknown): Record<string, unknown> {
+  const r = res as { content: Array<{ text: string }>; isError?: boolean };
+  if (r.isError) throw new Error(r.content[0]!.text);
+  return JSON.parse(r.content[0]!.text) as Record<string, unknown>;
+}
+
+describe.skipIf(!nativeAvailable)("MCP tools", () => {
+  let store: ScanStore;
+  beforeEach(() => {
+    store = new ScanStore(":memory:");
+    for (let i = 1; i <= 12; i++) {
+      const e = entry(i);
+      store.addPlace(JOB.id, "cafe", e);
+      if (i <= 4) store.completePlace(JOB.id, { ...e, emails: [`a${i}@cafe${i}.ae`] });
+    }
+  });
+  afterEach(() => store.close());
+
+  it("read-only server exposes no control tools", async () => {
+    const client = await connect(backend(store));
+    const names = (await client.listTools()).tools.map((t) => t.name).sort();
+    expect(names).toEqual(["export_leads", "get_job", "list_jobs", "list_plugins", "query_leads"]);
+  });
+
+  it("lists jobs with lead counts and reports progress", async () => {
+    const client = await connect(backend(store));
+    const jobs = parse(await client.callTool({ name: "list_jobs", arguments: {} })).jobs as Array<
+      Record<string, unknown>
+    >;
+    expect(jobs[0]).toMatchObject({
+      id: JOB.id,
+      leads: 12,
+      withEmail: 4,
+      center: { lat: 25.08, lon: 55.14 },
+    });
+    const job = parse(await client.callTool({ name: "get_job", arguments: { job_id: JOB.id } }));
+    expect(job.topCategories).toEqual([
+      { category: "Bakery", count: 6 },
+      { category: "Cafe", count: 6 },
+    ]);
+  });
+
+  it("filters, sorts and pages leads in SQL", async () => {
+    const client = await connect(backend(store));
+    const withEmail = parse(
+      await client.callTool({ name: "query_leads", arguments: { job_id: JOB.id, has_email: true } })
+    );
+    expect(withEmail.total).toBe(4);
+    const leads = withEmail.leads as Array<Record<string, unknown>>;
+    expect(leads[0]).toHaveProperty("emails");
+    expect(leads[0]).not.toHaveProperty("userReviews");
+
+    const top = parse(
+      await client.callTool({
+        name: "query_leads",
+        arguments: { category: "bakery", has_website: true, sort: "rating", limit: 2 },
+      })
+    );
+    expect(top.total).toBe(4); // bakeries 2,4,8,10 have websites (6 and 12 don't)
+    expect(top.returned).toBe(2);
+    expect(top.nextOffset).toBe(2);
+    const ratings = (top.leads as Array<{ rating: number }>).map((l) => l.rating);
+    expect(ratings).toEqual([...ratings].sort((a, b) => b - a));
+
+    const few = parse(
+      await client.callTool({ name: "query_leads", arguments: { max_reviews: 10 } })
+    );
+    expect(few.total).toBe(2);
+  });
+
+  it("returns errors as tool errors, not protocol failures", async () => {
+    const client = await connect(backend(store));
+    const res = (await client.callTool({ name: "get_job", arguments: { job_id: "nope" } })) as {
+      isError?: boolean;
+      content: Array<{ text: string }>;
+    };
+    expect(res.isError).toBe(true);
+    expect(res.content[0]!.text).toMatch(/list_jobs/);
+  });
+
+  it("exports a job to a file in the exports folder", async () => {
+    const b = backend(store);
+    const client = await connect(b);
+    const r = parse(
+      await client.callTool({
+        name: "export_leads",
+        arguments: { job_id: JOB.id, exporter: "ndjson" },
+      })
+    );
+    expect(r.exported).toBe(12);
+    expect(String(r.location).startsWith(b.exportDir)).toBe(true);
+    expect(fs.readFileSync(String(r.location), "utf-8").trim().split("\n")).toHaveLength(12);
+  });
+
+  it("start_scan geocodes a place name and maps the strategy preset", async () => {
+    const started: Array<Record<string, unknown>> = [];
+    const client = await connect(
+      backend(store, {
+        geocode: async () => ({ lat: 25.0805, lon: 55.1403, label: "Dubai Marina" }),
+        control: {
+          start: (r) => {
+            started.push(r);
+            return { ...JOB, id: "22222222-2222-4222-8222-222222222222", name: String(r.name) };
+          },
+          pause: () => {},
+          resume: () => true,
+          cancel: () => {},
+        },
+      })
+    );
+    const r = parse(
+      await client.callTool({
+        name: "start_scan",
+        arguments: {
+          keywords: ["dentist", "dental clinic"],
+          location: "Dubai Marina",
+          strategy: "detailed",
+        },
+      })
+    );
+    expect(r).toMatchObject({
+      jobId: "22222222-2222-4222-8222-222222222222",
+      centre: "Dubai Marina",
+    });
+    expect(started[0]).toMatchObject({
+      keywords: "dentist\ndental clinic",
+      lat: "25.080500",
+      zoom: 16,
+      depth: 20,
+      fast_mode: false,
+      radius: 2000,
+      max_time: "30m",
+    });
+  });
+});
+
+describe.skipIf(!nativeAvailable)("MCP HTTP server", () => {
+  it("rejects missing or wrong bearer tokens, then serves tools", async () => {
+    const store = new ScanStore(":memory:");
+    const port = 20000 + Math.floor(Math.random() * 20000);
+    const handle = await startMcpHttpServer(() => backend(store), { port, token: "tok-123" });
+    try {
+      const post = (headers: Record<string, string>) =>
+        fetch(handle.url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json, text/event-stream",
+            ...headers,
+          },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+        });
+      expect((await post({})).status).toBe(401);
+      expect((await post({ Authorization: "Bearer wrong-token" })).status).toBe(401);
+
+      const client = new Client({ name: "http-test", version: "1" });
+      await client.connect(
+        new StreamableHTTPClientTransport(new URL(handle.url), {
+          requestInit: { headers: { Authorization: "Bearer tok-123" } },
+        })
+      );
+      const tools = await client.listTools();
+      expect(tools.tools.map((t) => t.name)).toContain("query_leads");
+      await client.close();
+    } finally {
+      await handle.close();
+      store.close();
+    }
+  });
+});

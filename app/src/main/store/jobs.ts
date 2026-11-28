@@ -20,7 +20,7 @@ export interface JobData {
   monitor_reviews?: boolean;
   reviews_after?: string;
   reviews_before?: string;
-  search_transport?: "api" | "page";
+  search_transport?: "api" | "page" | "impit";
   /** Why the job failed or paused (captcha, rate-limited, time-limit, …). */
   failure_reason?: string | null;
   /** ISO time a blocked job auto-resumes. */

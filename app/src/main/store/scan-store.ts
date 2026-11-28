@@ -44,6 +44,25 @@ export interface KeywordPlanRow {
   state: "base" | "refine" | "done";
 }
 
+export interface PlaceQuery {
+  jobId?: string;
+  hasEmail?: boolean;
+  hasPhone?: boolean;
+  hasWebsite?: boolean;
+  onlyEnriched?: boolean;
+  keyword?: string;
+  minRating?: number;
+  minReviews?: number;
+  maxReviews?: number;
+  /** Substring of the primary category or any category. */
+  category?: string;
+  /** Substring of name, address or website. */
+  text?: string;
+  sort?: "found" | "rating" | "reviews";
+  limit?: number;
+  offset?: number;
+}
+
 export interface JobSummary {
   tilesTotal: number;
   tilesDone: number;
@@ -304,6 +323,75 @@ export class ScanStore {
       .prepare("SELECT entry_json FROM places WHERE job_id = ? ORDER BY seq LIMIT ? OFFSET ?")
       .all(jobId, opts.limit ?? -1, opts.offset ?? 0) as Array<{ entry_json: string }>;
     return rows.map((r) => JSON.parse(r.entry_json) as Entry);
+  }
+
+  /**
+   * Filtered leads for agents (MCP) and integrations. Filters run in SQLite
+   * (JSON1 over entry_json) so a 100k-lead job never loads into memory.
+   */
+  queryPlaces(q: PlaceQuery): { total: number; entries: Entry[] } {
+    const where: string[] = [];
+    const args: unknown[] = [];
+    if (q.jobId) {
+      where.push("job_id = ?");
+      args.push(q.jobId);
+    }
+    if (q.hasEmail) where.push("has_email = 1");
+    if (q.hasPhone) where.push("has_phone = 1");
+    if (q.hasWebsite) where.push("COALESCE(json_extract(entry_json, '$.webSite'), '') <> ''");
+    if (q.onlyEnriched) where.push("stage = 'done'");
+    if (q.keyword) {
+      where.push("keyword = ?");
+      args.push(q.keyword);
+    }
+    if (q.minRating != null) {
+      where.push("COALESCE(json_extract(entry_json, '$.reviewRating'), 0) >= ?");
+      args.push(q.minRating);
+    }
+    if (q.minReviews != null) {
+      where.push("COALESCE(json_extract(entry_json, '$.reviewCount'), 0) >= ?");
+      args.push(q.minReviews);
+    }
+    if (q.maxReviews != null) {
+      where.push("COALESCE(json_extract(entry_json, '$.reviewCount'), 0) <= ?");
+      args.push(q.maxReviews);
+    }
+    if (q.category) {
+      where.push(
+        "(json_extract(entry_json, '$.category') LIKE ? OR json_extract(entry_json, '$.categories') LIKE ?)"
+      );
+      args.push(`%${q.category}%`, `%${q.category}%`);
+    }
+    if (q.text) {
+      where.push(
+        "(title LIKE ? OR json_extract(entry_json, '$.address') LIKE ? OR json_extract(entry_json, '$.webSite') LIKE ?)"
+      );
+      args.push(`%${q.text}%`, `%${q.text}%`, `%${q.text}%`);
+    }
+    const clause = where.length ? `WHERE ${where.join(" AND ")}` : "";
+    const total = (
+      this.db.prepare(`SELECT COUNT(*) AS n FROM places ${clause}`).get(...args) as { n: number }
+    ).n;
+    const order =
+      q.sort === "rating"
+        ? "json_extract(entry_json, '$.reviewRating') DESC, seq"
+        : q.sort === "reviews"
+          ? "json_extract(entry_json, '$.reviewCount') DESC, seq"
+          : "seq";
+    const rows = this.db
+      .prepare(`SELECT entry_json FROM places ${clause} ORDER BY ${order} LIMIT ? OFFSET ?`)
+      .all(...args, q.limit ?? 50, q.offset ?? 0) as Array<{ entry_json: string }>;
+    return { total, entries: rows.map((r) => JSON.parse(r.entry_json) as Entry) };
+  }
+
+  /** Top categories of a job's leads (for agent summaries). */
+  categoryCounts(jobId: string, limit = 20): Array<{ category: string; count: number }> {
+    return this.db
+      .prepare(
+        `SELECT COALESCE(NULLIF(json_extract(entry_json, '$.category'), ''), '(none)') AS category, COUNT(*) AS count
+         FROM places WHERE job_id = ? GROUP BY 1 ORDER BY count DESC, category LIMIT ?`
+      )
+      .all(jobId, limit) as Array<{ category: string; count: number }>;
   }
 
   placeKeys(jobId: string): Set<string> {

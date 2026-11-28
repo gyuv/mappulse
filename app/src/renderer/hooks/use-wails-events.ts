@@ -24,6 +24,21 @@ export function useGlobalEvents() {
       onEvent("playwright:installed", () => {
         toast.success("Playwright browsers installed", { id: "pw-install" });
       }),
+      // Exports that ran on their own when a job completed.
+      onEvent("plugins:exported", (raw) => {
+        const r = raw as {
+          auto?: boolean;
+          exporter?: string;
+          exported?: number;
+          location?: string;
+        };
+        if (r?.auto)
+          toast.success(`Auto-export (${r.exporter}): ${r.exported} leads to ${r.location}`);
+      }),
+      onEvent("plugins:export-failed", (raw) => {
+        const r = raw as { exporter?: string; message?: string };
+        toast.error(`Export (${r?.exporter ?? "plugin"}) failed: ${r?.message ?? "unknown error"}`);
+      }),
     ];
     return () => unsubs.forEach((fn) => fn());
   }, []);

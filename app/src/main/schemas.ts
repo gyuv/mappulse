@@ -31,8 +31,8 @@ export const ScrapeStartSchema = z.object({
   delay: z.number().min(0).max(300).default(0),
   strategy: z.enum(["quick", "standard", "detailed", "deep"]).default("standard"),
   monitor_reviews: z.boolean().default(false),
-  /** How grid searches are sent: "api" (Playwright request) or "page" (fetch in Chromium). */
-  search_transport: z.enum(["api", "page"]).optional(),
+  /** How grid searches are sent: "api" (Playwright request), "page" (fetch in Chromium) or "impit" (Chrome-TLS HTTP, no browser). */
+  search_transport: z.enum(["api", "page", "impit"]).optional(),
   /** Visit each place page for owner, review snippets and rating breakdown (slow). */
   place_pages: z.boolean().default(false),
   reviews_after: z.string().optional(),

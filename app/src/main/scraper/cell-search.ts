@@ -18,10 +18,11 @@
  */
 import zlib from "zlib";
 import type { APIRequestContext, Page } from "patchright";
+import type { HttpSession } from "../plugins/types";
 import { parseSearchResults, type Entry } from "./entry";
 import { buildSearchUrl, MAX_RESULTS_PER_SEARCH } from "./search-job";
 
-export type SearchTransportKind = "api" | "page";
+export type SearchTransportKind = "api" | "page" | "impit";
 
 export type CellOutcome =
   | "ok" // parsed, ≥1 result
@@ -200,6 +201,44 @@ export function pageTransport(page: Page, hl: string): SearchTransport {
         body: out.body,
         url: out.url,
         retryAfterSec: parseRetryAfter(out.retryAfter),
+      };
+    },
+  };
+}
+
+/**
+ * Browserless transport over an HTTP plugin session (impit): Chrome's TLS,
+ * HTTP/2 and header fingerprint without a Chromium process. Stateless — the
+ * tbm=map JSON path answers without cookies (plan §3 Phase 2) — so warm-up
+ * only primes the connection pool.
+ */
+export function httpSessionTransport(
+  session: HttpSession,
+  hl: string,
+  kind: SearchTransportKind = "impit"
+): SearchTransport {
+  const headers: Record<string, string> = {
+    "Accept-Language": `${hl},en;q=0.8`,
+    Referer: `${SEARCH_ORIGIN}/maps`,
+  };
+  return {
+    kind,
+    async warmUp() {
+      await session
+        .request(`${SEARCH_ORIGIN}/maps?hl=${encodeURIComponent(hl)}`, {
+          headers,
+          timeoutMs: 15_000,
+          maxBytes: 64 * 1024,
+        })
+        .catch(() => {});
+    },
+    async get(url, timeoutMs) {
+      const res = await session.request(url, { headers, timeoutMs, maxBytes: 16 * 1024 * 1024 });
+      return {
+        status: res.status,
+        body: res.body,
+        url: res.url,
+        retryAfterSec: parseRetryAfter(res.headers.get("retry-after")),
       };
     },
   };

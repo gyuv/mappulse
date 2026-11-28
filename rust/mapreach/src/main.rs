@@ -4,6 +4,9 @@
 //!   mapreach resume <job-id>
 //!   mapreach jobs
 //!   mapreach export <job-id> leads.csv
+//!   mapreach export <job-id> leads.json --format json
+//!   mapreach export <job-id> --format webhook --url https://hooks.example.com/x --secret s3cret
+//!   mapreach plugins
 //!
 //! Ctrl-C pauses the job (progress is saved); `resume` continues it.
 
@@ -11,7 +14,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use clap::{Parser, Subcommand};
-use mapreach::engine::{export_csv, run_job, RunOptions};
+use mapreach::engine::{run_job, RunOptions};
+use mapreach::plugins::{list_plugins, run_export, Config, ExportContext, LeadSource};
 use mapreach::events::Event;
 use mapreach::store::{JobParams, JobRow, Store};
 use tokio_util::sync::CancellationToken;
@@ -62,8 +66,29 @@ enum Cmd {
     Resume { job_id: String },
     /// List jobs with progress
     Jobs,
-    /// Export a job's leads to CSV
-    Export { job_id: String, out: PathBuf },
+    /// Export a job's leads with an exporter plugin (csv, json, ndjson, webhook)
+    Export {
+        job_id: String,
+        /// Destination file (file exporters)
+        out: Option<PathBuf>,
+        /// Exporter id — see `mapreach plugins`
+        #[arg(long, default_value = "csv")]
+        format: String,
+        /// Webhook URL
+        #[arg(long)]
+        url: Option<String>,
+        /// Webhook signing secret (adds X-Leads-Signature)
+        #[arg(long)]
+        secret: Option<String>,
+        /// Leads per webhook request (1–1000)
+        #[arg(long)]
+        batch_size: Option<u32>,
+        /// Authorization header value for the webhook
+        #[arg(long)]
+        auth_header: Option<String>,
+    },
+    /// List plugins (HTTP client, exporters) and their availability
+    Plugins,
 }
 
 fn default_db() -> PathBuf {
@@ -158,9 +183,41 @@ async fn main() -> anyhow::Result<()> {
                 );
             }
         }
-        Cmd::Export { job_id, out } => {
-            let n = export_csv(&store, &job_id, std::fs::File::create(&out)?)?;
-            eprintln!("wrote {n} leads to {}", out.display());
+        Cmd::Export { job_id, out, format, url, secret, batch_size, auth_header } => {
+            let mut config = Config::new();
+            for (k, v) in [("url", url), ("secret", secret), ("authHeader", auth_header)] {
+                if let Some(v) = v {
+                    config.insert(k.into(), v.into());
+                }
+            }
+            if let Some(n) = batch_size {
+                config.insert("batchSize".into(), n.into());
+            }
+            let source = LeadSource::new(&store, &job_id)?;
+            let r = run_export(&format, &source, &ExportContext { config, file_path: out }).await?;
+            if cli.json {
+                println!("{}", serde_json::to_string(&r)?);
+            } else {
+                eprintln!("exported {} leads to {}", r.exported, r.location);
+            }
+        }
+        Cmd::Plugins => {
+            let plugins = list_plugins();
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&plugins)?);
+            } else {
+                for p in plugins {
+                    let kind = serde_json::to_value(p.meta.kind)?.as_str().unwrap_or_default().to_string();
+                    println!(
+                        "{:<8} {:<14} {:<10} {}{}",
+                        p.meta.id,
+                        kind,
+                        if p.status.available { "available" } else { "missing" },
+                        p.meta.name,
+                        p.target.map(|t| format!(" ({})", serde_json::to_value(t).unwrap_or_default().as_str().unwrap_or_default())).unwrap_or_default()
+                    );
+                }
+            }
         }
     }
     Ok(())

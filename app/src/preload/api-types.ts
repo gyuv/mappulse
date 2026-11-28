@@ -28,7 +28,7 @@ export interface JobData {
   /** Last error message for failed jobs. */
   error?: string;
   place_pages?: boolean;
-  search_transport?: "api" | "page";
+  search_transport?: "api" | "page" | "impit";
 }
 
 export interface Job {
@@ -91,7 +91,7 @@ export interface ScrapeRequest {
   delay: number;
   strategy: string;
   monitor_reviews: boolean;
-  search_transport?: "api" | "page";
+  search_transport?: "api" | "page" | "impit";
   place_pages?: boolean;
   reviews_after?: string;
   reviews_before?: string;
@@ -136,7 +136,101 @@ export type ApiEvent =
   | "proxy:health"
   | "scrape:blocked"
   | "reviews:synced"
-  | "updater:status";
+  | "updater:status"
+  | "plugins:exported"
+  | "plugins:export-failed"
+  | "plugins:export-progress"
+  | "plugins:detector-site"
+  | "mcp:status";
+
+// ─── Plugins (mirrors src/main/plugins/types.ts) ───────────────────────────
+
+export type PluginKind = "http-client" | "browser-engine" | "exporter";
+export type BrowserRole = "google" | "enrich";
+
+export interface PluginStatus {
+  available: boolean;
+  reason?: string;
+}
+
+export interface ConfigField {
+  key: string;
+  label: string;
+  type: "text" | "secret" | "url" | "textarea" | "boolean" | "number";
+  required?: boolean;
+  placeholder?: string;
+  help?: string;
+  default?: string | number | boolean;
+}
+
+export interface PluginInfo {
+  id: string;
+  kind: PluginKind;
+  name: string;
+  description: string;
+  licence: string;
+  homepage?: string;
+  platforms: string[];
+  licenceWarning?: string;
+  status: PluginStatus;
+  roles?: BrowserRole[];
+  target?: "file" | "remote";
+  fileExtension?: string;
+  configFields?: ConfigField[];
+}
+
+export type ExporterConfig = Record<string, string | number | boolean | undefined>;
+
+export interface PluginSettings {
+  googleBrowser: string;
+  enrichBrowser: string;
+  enrichHttp: string;
+  searchTransport: "api" | "page" | "impit";
+  exporters: Record<string, { config: ExporterConfig; autoOnComplete: boolean }>;
+  mcp: { enabled: boolean; port: number; token: string; allowControl: boolean };
+  acceptedLicences: string[];
+}
+
+/**
+ * Secret fields come back from getPluginSettings as "••••••••" (or "" when
+ * unset); sending the mask back keeps the stored value. Defined as a type
+ * because this file is types-only.
+ */
+export type SecretMask = "••••••••";
+
+export interface ExportResult {
+  exported: number;
+  location: string;
+  errors?: string[];
+}
+
+export interface McpStatus {
+  enabled: boolean;
+  running: boolean;
+  url: string;
+  port: number;
+  allowControl: boolean;
+  error: string | null;
+  stdio: { command: string; args: string[]; env: Record<string, string> };
+}
+
+export interface DetectorSiteResult {
+  id: string;
+  name: string;
+  url: string;
+  verdict: "pass" | "fail" | "unknown" | "error";
+  detail: string;
+  screenshot?: string;
+}
+
+export interface DetectorReport {
+  engine: string;
+  flavor: string;
+  startedAt: string;
+  local: Array<{ id: string; ok: boolean; detail: string }>;
+  sites: DetectorSiteResult[];
+  localOk: boolean;
+}
 
 /** The API the preload script exposes as `window.api`. */
 export interface ApiInterface {
@@ -158,5 +252,15 @@ export interface ApiInterface {
   getReviewStats(placeRef?: string): Promise<ReviewStats>;
   checkForUpdate(): Promise<{ triggered: boolean }>;
   installUpdate(): Promise<void>;
+  listPlugins(): Promise<PluginInfo[]>;
+  getPluginSettings(): Promise<PluginSettings>;
+  savePluginSettings(patch: Partial<PluginSettings>): Promise<PluginSettings>;
+  /** Export a job with a plugin; null when the user cancelled the save dialog. */
+  exportWith(jobId: string, exporterId: string): Promise<ExportResult | null>;
+  runDetectors(): Promise<DetectorReport>;
+  openPluginFolder(): Promise<void>;
+  getMcpStatus(): Promise<McpStatus>;
+  getMcpToken(): Promise<string>;
+  regenerateMcpToken(): Promise<McpStatus>;
   onEvent(event: ApiEvent, callback: (...args: unknown[]) => void): () => void;
 }

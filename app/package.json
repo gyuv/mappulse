@@ -26,10 +26,12 @@
     "pretest": "node scripts/test-sqlite-binding.mjs"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "better-sqlite3": "^12.10.1",
     "cheerio": "^1.0.0",
     "electron-log": "^5.4.4",
     "electron-updater": "^6.8.9",
+    "impit": "^0.14.9",
     "patchright": "^1.64.3",
     "zod": "^4.4.3"
   },

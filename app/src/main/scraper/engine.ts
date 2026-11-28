@@ -11,17 +11,11 @@
 import fs from "fs";
 import path from "path";
 import { chromium, type Browser, type BrowserContext, type Page } from "patchright";
-import {
-  BrowserLaunchError,
-  hasSystemChrome,
-  launchBrowser,
-  parseProxy,
-  redactProxy,
-  type LaunchedBrowser,
-} from "./browser";
+import { BrowserLaunchError, hasSystemChrome, parseProxy, redactProxy } from "./browser";
 import {
   abortable,
   apiTransport,
+  httpSessionTransport,
   pageTransport,
   type CellOutcome,
   type SearchTransport,
@@ -39,8 +33,12 @@ import { cooldown, detectBlock } from "./resilience";
 import type { ReviewDateFilter } from "./reviews";
 import type { SelectorTelemetry } from "./telemetry";
 import { TileLog } from "./tile-log";
-import { scrapeWebsiteData } from "./website-scraper";
+import { scrapeWebsiteData, type WebsiteData } from "./website-scraper";
 import { moduleLogger } from "../logger";
+import { patchrightChrome } from "../plugins/browser-engines";
+import { resolveBrowserEngine, resolveHttpClient } from "../plugins/registry";
+import type { PluginSettings } from "../plugins/settings";
+import type { BrowserEnginePlugin, EngineBrowser, HttpSession } from "../plugins/types";
 import type { JobRecord, JobStore } from "../store/jobs";
 import type { ReviewStore } from "../store/reviews";
 import type { ScanStore } from "../store/scan-store";
@@ -87,9 +85,71 @@ function isBrowserCrash(err: unknown, browser: Browser | null): boolean {
   );
 }
 
-function resolveTransport(fromJob: string | undefined): SearchTransportKind {
-  const v = (fromJob || process.env.GMAPS_SEARCH_TRANSPORT || "api").toLowerCase();
-  return v === "page" ? "page" : "api";
+function resolveTransport(
+  fromJob: string | undefined,
+  fromSettings: string | undefined
+): SearchTransportKind {
+  const v = (fromJob || process.env.GMAPS_SEARCH_TRANSPORT || fromSettings || "api").toLowerCase();
+  return v === "page" ? "page" : v === "impit" ? "impit" : "api";
+}
+
+/**
+ * The browser used to render JavaScript-only business websites. When it is a
+ * different engine from the Google one (e.g. Lightpanda), it is launched
+ * lazily on first need, once per job, and falls back to the Google browser if
+ * it can't start or a page fails.
+ */
+class EnrichRenderer {
+  private launching: Promise<EngineBrowser | null> | null = null;
+  private failedReason: string | null = null;
+
+  constructor(
+    private readonly engine: BrowserEnginePlugin | null,
+    private readonly onLog: (level: "info" | "warn", text: string) => void
+  ) {}
+
+  get separate(): boolean {
+    return !!this.engine && !this.failedReason;
+  }
+
+  private get(): Promise<EngineBrowser | null> {
+    if (!this.engine || this.failedReason) return Promise.resolve(null);
+    this.launching ??= this.engine.launch({ headless: true }).then(
+      (b) => {
+        this.onLog("info", `JavaScript sites render in ${b.flavor}`);
+        return b;
+      },
+      (err: unknown) => {
+        this.failedReason = err instanceof Error ? err.message : String(err);
+        this.onLog(
+          "warn",
+          `${this.engine!.meta.name} could not start (${this.failedReason.split("\n")[0]}); using Chrome for JavaScript sites`
+        );
+        return null;
+      }
+    );
+    return this.launching;
+  }
+
+  /** Render with the separate engine; null means "use the Google browser". */
+  async render(url: string): Promise<WebsiteData | null> {
+    const b = await this.get();
+    if (!b) return null;
+    const ctx = await b.browser.newContext();
+    try {
+      const page = await ctx.newPage();
+      return await scrapeWebsiteData(page, url);
+    } catch {
+      return null;
+    } finally {
+      await ctx.close().catch(() => {});
+    }
+  }
+
+  async close(): Promise<void> {
+    const b = await this.launching?.catch(() => null);
+    await b?.close().catch(() => {});
+  }
 }
 
 interface LeadItem {
@@ -109,7 +169,9 @@ export class ScraperEngine {
     private readonly jobStore: JobStore | null = null,
     private readonly telemetry: SelectorTelemetry | null = null,
     private readonly reviewStore: ReviewStore | null = null,
-    private readonly scanStore: ScanStore | null = null
+    private readonly scanStore: ScanStore | null = null,
+    /** Current plugin settings (engines, HTTP clients); null = defaults. */
+    private readonly pluginSettings: () => PluginSettings | null = () => null
   ) {}
 
   isRunning(jobId: string): boolean {
@@ -189,9 +251,12 @@ export class ScraperEngine {
 
     const csvPath = path.join(this.dataFolder, `${jobId}.csv`);
     const tileLog = new TileLog(path.join(this.dataFolder, `${jobId}.tiles.jsonl`));
-    const transportKind = resolveTransport(data.search_transport);
+    const settings = this.pluginSettings();
+    let transportKind = resolveTransport(data.search_transport, settings?.searchTransport);
     const store = this.scanStore;
     let browser: Browser | null = null;
+    let launched: EngineBrowser | null = null;
+    let enrichRenderer: EnrichRenderer | null = null;
     let identities: IdentityPool | null = null;
     let pipeline: LeadPipeline<LeadItem> | null = null;
     let blocked: BlockedError | null = null;
@@ -256,18 +321,72 @@ export class ScraperEngine {
         }
       }
 
+      // ── Plugins: engines and HTTP clients ────────────────────────────
+      const logLine = (level: "info" | "warn", text: string) => {
+        log[level](`Job ${jobId}: ${text}`);
+        this.emit("scrape:log", { jobId, level, text });
+      };
+      const googleEngine = resolveBrowserEngine(settings?.googleBrowser, "google");
+      if (googleEngine.fallbackReason)
+        logLine("warn", `${googleEngine.fallbackReason} — using Chrome`);
+      const enrichEngine = resolveBrowserEngine(settings?.enrichBrowser, "enrich");
+      if (enrichEngine.fallbackReason)
+        logLine("warn", `${enrichEngine.fallbackReason} — using Chrome`);
+      enrichRenderer = new EnrichRenderer(
+        enrichEngine.plugin.meta.id === googleEngine.plugin.meta.id ? null : enrichEngine.plugin,
+        logLine
+      );
+      const enrichHttp = resolveHttpClient(settings?.enrichHttp);
+      if (enrichHttp.fallbackReason)
+        logLine("warn", `${enrichHttp.fallbackReason} — using Node fetch`);
+      // Websites are fetched directly (never through Google proxies).
+      const enrichSession: HttpSession = enrichHttp.plugin.createSession();
+      const searchSessions = new Map<string, HttpSession>();
+      if (transportKind === "impit") {
+        const impit = resolveHttpClient("impit");
+        if (impit.fallbackReason) {
+          logLine("warn", `${impit.fallbackReason} — searching with the browser's request API`);
+          transportKind = "api";
+        }
+      }
+      const searchSession = (proxy: string | null): HttpSession => {
+        const key = proxy ?? "direct";
+        let s = searchSessions.get(key);
+        if (!s) {
+          s = resolveHttpClient("impit").plugin.createSession(proxy ? { proxyUrl: proxy } : {});
+          searchSessions.set(key, s);
+        }
+        return s;
+      };
+
       // ── Browser + identities ─────────────────────────────────────────
       const launchProxy = proxies.length > 0 ? parseProxy(proxies[0]!) : undefined;
-      let launched: LaunchedBrowser = await launchBrowser({ proxy: launchProxy });
+      const launchGoogle = async (): Promise<EngineBrowser> => {
+        try {
+          return await googleEngine.plugin.launch({ proxy: launchProxy, locale: hl });
+        } catch (err) {
+          if (googleEngine.plugin === patchrightChrome) throw err;
+          logLine(
+            "warn",
+            `${googleEngine.plugin.meta.name} failed to start (${err instanceof Error ? err.message.split("\n")[0] : String(err)}) — using Chrome`
+          );
+          return patchrightChrome.launch({ proxy: launchProxy, locale: hl });
+        }
+      };
+      launched = await launchGoogle();
       browser = launched.browser;
-      log.info(`Browser: ${launched.flavor} · UA ${launched.userAgent}`);
+      log.info(`Browser: ${launched.engine}/${launched.flavor} · UA ${launched.userAgent}`);
       this.emit("scrape:browser", {
         jobId,
+        engine: launched.engine,
         flavor: launched.flavor,
         version: launched.browser.version(),
+        transport: transportKind,
+        enrichHttp: enrichHttp.plugin.meta.id,
+        enrichBrowser: enrichRenderer.separate ? enrichEngine.plugin.meta.id : launched.engine,
       });
       const rotator = new ProxyRotator(proxies);
-      identities = new IdentityPool(path.join(this.dataFolder, "..", "identities"), hl);
+      identities = new IdentityPool(path.join(this.dataFolder, "..", "identities"));
       const browserSlots = new Semaphore(BROWSER_CONCURRENCY);
 
       // ── Lead pipeline ────────────────────────────────────────────────
@@ -295,7 +414,9 @@ export class ScraperEngine {
             hl,
             browserSlots,
             identities: identities!,
-            launched: () => launched,
+            launched: () => launched!,
+            enrichSession,
+            enrichRenderer: enrichRenderer!,
           }),
       });
 
@@ -331,13 +452,16 @@ export class ScraperEngine {
           const contextProxy = rotator.next();
           if (contextProxy) log.info(`Keyword "${keyword}" via proxy ${redactProxy(contextProxy)}`);
           const context = await identities.get(launched, contextProxy);
-          page = await context.newPage();
+          // The impit transport needs no page; the others search from one.
+          page = hasGeo && transportKind === "impit" ? null : await context.newPage();
 
           if (hasGeo && store) {
             const transport: SearchTransport =
-              transportKind === "page"
-                ? pageTransport(page, hl)
-                : apiTransport(context.request, page, hl);
+              transportKind === "impit"
+                ? httpSessionTransport(searchSession(contextProxy), hl)
+                : transportKind === "page"
+                  ? pageTransport(page!, hl)
+                  : apiTransport(context.request, page, hl);
             await transport.warmUp().catch((err) => log.warn("Warm-up failed:", err));
             const result = await new GridScanner({
               jobId,
@@ -365,7 +489,7 @@ export class ScraperEngine {
               `Keyword "${keyword}": ${result.searches} searches, ${result.newPlaces} new places, ${result.failedTiles} unfinished tiles`
             );
           } else {
-            const entries = await this.runNormalSearch(page, keyword, {
+            const entries = await this.runNormalSearch(page!, keyword, {
               lat,
               lon,
               zoom,
@@ -393,9 +517,9 @@ export class ScraperEngine {
               level: "warn",
               text: "Browser crashed — relaunching and continuing",
             });
-            await browser.close().catch(() => {});
+            await launched.close().catch(() => {});
             identities.reset();
-            launched = await launchBrowser({ proxy: launchProxy });
+            launched = await launchGoogle();
             browser = launched.browser;
           }
         } finally {
@@ -444,13 +568,14 @@ export class ScraperEngine {
       step("identities saved");
       // Chrome can take several seconds to exit (measured ~6 s). Nothing
       // depends on it, so report the final state now and let it close.
-      if (browser) {
-        const closing = browser;
+      if (launched) {
+        const closing = launched;
         void closing.close().then(
           () => step("browser closed"),
           () => {}
         );
       }
+      void enrichRenderer?.close();
       this.running.delete(jobId);
       this.emitCounts(jobId);
     }
@@ -541,7 +666,9 @@ export class ScraperEngine {
       hl: string;
       browserSlots: Semaphore;
       identities: IdentityPool;
-      launched: () => LaunchedBrowser;
+      launched: () => EngineBrowser;
+      enrichSession: HttpSession;
+      enrichRenderer: EnrichRenderer;
     }
   ): Promise<void> {
     if (o.signal.aborted || Date.now() > o.deadline) return; // stays "found"; resume continues it
@@ -596,7 +723,11 @@ export class ScraperEngine {
     let method: "http" | "browser" | "none" = "none";
     if (o.enrich && entry.webSite && !o.signal.aborted) {
       const http = await abortable(
-        enrichWebsiteHttp(entry.webSite, { skipSubpages: o.fastMode, signal: o.signal }),
+        enrichWebsiteHttp(entry.webSite, {
+          skipSubpages: o.fastMode,
+          signal: o.signal,
+          http: o.enrichSession,
+        }),
         o.signal
       );
       if (!http) return; // paused/stopped mid-fetch: stays "found" for resume
@@ -604,26 +735,33 @@ export class ScraperEngine {
       method = "http";
       if (http.needsBrowser && !o.fastMode && !o.signal.aborted) {
         method = "browser";
-        const browserSite = await abortable(
-          o.browserSlots.run(async () => {
-            if (o.signal.aborted) return site;
-            const ctx = await o.identities.get(o.launched(), null);
-            const sitePage = await ctx.newPage();
-            const onAbort = () => void sitePage.close().catch(() => {});
-            o.signal.addEventListener("abort", onAbort, { once: true });
-            // Pause may have landed while the page was being created.
-            if (o.signal.aborted) onAbort();
-            try {
-              return await scrapeWebsiteData(sitePage, entry.webSite);
-            } catch {
-              return site;
-            } finally {
-              o.signal.removeEventListener("abort", onAbort);
-              await sitePage.close().catch(() => {});
-            }
-          }),
-          o.signal
-        );
+        // A separate enrichment engine (Lightpanda) first; Chrome if it can't.
+        const rendered = o.enrichRenderer.separate
+          ? await abortable(o.enrichRenderer.render(entry.webSite), o.signal)
+          : null;
+        if (o.signal.aborted) return;
+        const browserSite =
+          rendered ??
+          (await abortable(
+            o.browserSlots.run(async () => {
+              if (o.signal.aborted) return site;
+              const ctx = await o.identities.get(o.launched(), null);
+              const sitePage = await ctx.newPage();
+              const onAbort = () => void sitePage.close().catch(() => {});
+              o.signal.addEventListener("abort", onAbort, { once: true });
+              // Pause may have landed while the page was being created.
+              if (o.signal.aborted) onAbort();
+              try {
+                return await scrapeWebsiteData(sitePage, entry.webSite);
+              } catch {
+                return site;
+              } finally {
+                o.signal.removeEventListener("abort", onAbort);
+                await sitePage.close().catch(() => {});
+              }
+            }),
+            o.signal
+          ));
         if (!browserSite) return; // paused/stopped while waiting for a browser
         site = browserSite;
       }

@@ -1,11 +1,10 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from "electron";
 import fs from "fs";
 import os from "os";
 import path from "path";
 import { execFile } from "child_process";
 import { promisify } from "util";
 import { ScraperEngine } from "./scraper/engine";
-import { isStrategy } from "./scraper/strategy";
 import { SelectorTelemetry } from "./scraper/telemetry";
 import { JobStore } from "./store/jobs";
 import { ReviewStore } from "./store/reviews";
@@ -13,7 +12,15 @@ import { ScanStore } from "./store/scan-store";
 import { CSV_HEADERS, entryToCsvRow } from "./scraper/entry";
 import { escapeCsvField } from "./scraper/csv-writer";
 import { hasSystemChrome } from "./scraper/browser";
-import { ScrapeStartSchema, JobIdSchema, parseDuration } from "./schemas";
+import { JobIdSchema } from "./schemas";
+import { buildJob } from "./jobs-service";
+import { leadSource, runExport } from "./plugins/export-runner";
+import { getExporter, listPlugins, resolveBrowserEngine } from "./plugins/registry";
+import { PluginSettingsStore, type Cipher, type PluginSettings } from "./plugins/settings";
+import { identityContextOptions } from "./scraper/browser";
+import { runDetectors, type DetectorReport } from "./scraper/detectors";
+import { startMcpHttpServer, type McpHttpHandle } from "./mcp/http-server";
+import type { McpBackend } from "./mcp/tools";
 import { moduleLogger } from "./logger";
 import { checkForUpdateManual, quitAndInstall, setUpdateStatusCallback } from "./updater";
 
@@ -27,12 +34,48 @@ const DB_PATH = path.join(DATA_DIR, "jobs.db");
 const TELEMETRY_DB_PATH = path.join(DATA_DIR, "telemetry.db");
 const REVIEWS_DB_PATH = path.join(DATA_DIR, "reviews.db");
 const SCAN_DB_PATH = path.join(DATA_DIR, "scan.db");
+const PLUGINS_PATH = path.join(DATA_DIR, "plugins.json");
+const EXPORTS_FOLDER = path.join(DATA_DIR, "exports");
 
 let jobStore: JobStore | null = null;
 let telemetry: SelectorTelemetry | null = null;
 let reviewStore: ReviewStore | null = null;
 let scanStore: ScanStore | null = null;
 let engine: ScraperEngine | null = null;
+let pluginSettings: PluginSettingsStore | null = null;
+let mcpHandle: McpHttpHandle | null = null;
+let mcpError: string | null = null;
+let detectorRun: Promise<DetectorReport> | null = null;
+
+/** Secrets at rest go through the OS keychain (Keychain, DPAPI, libsecret). */
+/**
+ * Secrets at rest go through the OS keychain (Keychain, DPAPI, libsecret).
+ * Lazy: safeStorage is only touched when a secret is saved or used, because
+ * the first keychain access can block on a system permission prompt.
+ */
+function keychainCipher(): Cipher {
+  const ready = () => {
+    if (!safeStorage.isEncryptionAvailable()) throw new Error("OS keychain unavailable");
+  };
+  return {
+    encrypt: (plain) => {
+      ready();
+      return safeStorage.encryptString(plain).toString("base64");
+    },
+    decrypt: (stored) => {
+      ready();
+      return safeStorage.decryptString(Buffer.from(stored, "base64"));
+    },
+  };
+}
+
+/** Command an MCP client should run to use the stdio server of this install. */
+function mcpStdioCommand(): { command: string; args: string[]; env: Record<string, string> } {
+  const script = app.isPackaged
+    ? path.join(process.resourcesPath, "app.asar", "dist", "main", "mcp-cli.js")
+    : path.join(app.getAppPath(), "dist", "main", "mcp-cli.js");
+  return { command: process.execPath, args: [script], env: { ELECTRON_RUN_AS_NODE: "1" } };
+}
 
 function ensureDirs(): void {
   fs.mkdirSync(DATA_FOLDER, { recursive: true });
@@ -54,57 +97,121 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
   scanStore = new ScanStore(SCAN_DB_PATH);
   // Jobs left running by a previous session become "interrupted" (resumable).
   jobStore.resetStaleJobs();
+  pluginSettings = new PluginSettingsStore(PLUGINS_PATH, keychainCipher());
   engine = new ScraperEngine(
     DATA_FOLDER,
     (channel, data) => {
       emit(getWindow(), channel, data);
+      if (channel === "job:completed" && typeof data === "string") void autoExport(data);
     },
     jobStore,
     telemetry,
     reviewStore,
-    scanStore
+    scanStore,
+    () => pluginSettings?.getPublic() ?? null
   );
-  // Blocked jobs waiting for their cooldown resume on their own.
-  engine.restoreResumeTimers();
 
-  // ─── Scraping ───────────────────────────────────────────────────────────────
-
-  ipcMain.handle("scrape:start", (_e, req) => {
-    if (!engine || !jobStore) throw new Error("Service not initialized");
-
-    const parsed = ScrapeStartSchema.safeParse(req);
-    if (!parsed.success) {
-      const msg = parsed.error.issues.map((i) => i.message).join("; ");
-      throw new Error(msg);
+  /** Run every exporter marked "auto" once a job completes. */
+  async function autoExport(jobId: string): Promise<void> {
+    const job = jobStore?.get(jobId);
+    if (!job || !scanStore || !pluginSettings) return;
+    for (const [id, ex] of Object.entries(pluginSettings.getPublic().exporters)) {
+      const exporter = getExporter(id);
+      if (!ex.autoOnComplete || !exporter) continue;
+      const filePath =
+        exporter.target === "file"
+          ? path.join(EXPORTS_FOLDER, `${jobId}.${exporter.fileExtension}`)
+          : undefined;
+      if (filePath) fs.mkdirSync(EXPORTS_FOLDER, { recursive: true });
+      try {
+        const result = await runExport(id, leadSource(scanStore, jobId, job.name), {
+          config: pluginSettings.exporterConfig(id),
+          filePath,
+        });
+        log.info(`Auto-export ${id} for ${jobId}: ${result.exported} leads → ${result.location}`);
+        emit(getWindow(), "plugins:exported", { jobId, exporter: id, auto: true, ...result });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        log.warn(`Auto-export ${id} for ${jobId} failed: ${message}`);
+        emit(getWindow(), "plugins:export-failed", { jobId, exporter: id, auto: true, message });
+      }
     }
-    const input = parsed.data;
+  }
 
-    const keywords = input.keywords
-      .split("\n")
-      .map((k) => k.trim())
-      .filter(Boolean);
-    if (keywords.length === 0) throw new Error("At least one keyword is required");
+  // ─── MCP server ─────────────────────────────────────────────────────────────
 
-    const maxTimeSec = parseDuration(input.max_time);
-    if (maxTimeSec < 180) throw new Error("Max time must be at least 3m");
-
-    const proxies = input.proxies
-      .split("\n")
-      .map((p) => p.trim())
-      .filter(Boolean);
-
-    // The strategy preset only pre-fills the form (renderer side). What the
-    // user submits is exactly what runs, so the map preview always matches
-    // the real grid. Overriding zoom or scaling the radius here made the
-    // preview lie.
-    const strategy = isStrategy(input.strategy) ? input.strategy : "standard";
-    const resolved = {
-      zoom: input.zoom,
-      depth: input.depth,
-      radius: input.radius,
-      fastMode: input.fast_mode,
+  const mcpBackend = (): McpBackend => {
+    const s = pluginSettings!.getPublic();
+    return {
+      jobs: jobStore!,
+      places: scanStore!,
+      exportDir: EXPORTS_FOLDER,
+      exporterConfig: (id) => pluginSettings!.exporterConfig(id),
+      version: app.getVersion(),
+      ...(s.mcp.allowControl
+        ? {
+            control: {
+              start: (request) => startJob(request),
+              pause: (id) => engine!.pause(id),
+              cancel: (id) => engine!.cancel(id),
+              resume: (id) => engine!.resume(id),
+            },
+          }
+        : {}),
     };
+  };
 
+  let mcpRunningToken: string | null = null;
+  async function applyMcpSettings(): Promise<void> {
+    const s = pluginSettings!.getPublic().mcp;
+    const running = mcpHandle;
+    const wantsRestart =
+      !s.enabled || !running || running.port !== s.port || mcpRunningToken !== s.token;
+    if (running && wantsRestart) {
+      await running.close().catch(() => {});
+      mcpHandle = null;
+    }
+    mcpError = null;
+    if (s.enabled && !mcpHandle) {
+      try {
+        mcpHandle = await startMcpHttpServer(mcpBackend, {
+          port: s.port,
+          token: s.token,
+          onError: (err) => log.warn("MCP request failed:", err),
+        });
+        mcpRunningToken = s.token;
+        log.info(`MCP server listening on ${mcpHandle.url}`);
+      } catch (err) {
+        mcpError =
+          (err as { code?: string }).code === "EADDRINUSE"
+            ? `Port ${s.port} is already in use — pick another port.`
+            : err instanceof Error
+              ? err.message
+              : String(err);
+        log.warn(`MCP server failed to start: ${mcpError}`);
+      }
+    }
+    emit(getWindow(), "mcp:status", mcpStatus());
+  }
+  function mcpStatus() {
+    const s = pluginSettings!.getPublic().mcp;
+    return {
+      enabled: s.enabled,
+      running: !!mcpHandle,
+      url: mcpHandle?.url ?? `http://127.0.0.1:${s.port}/mcp`,
+      port: s.port,
+      allowControl: s.allowControl,
+      error: mcpError,
+      stdio: mcpStdioCommand(),
+    };
+  }
+  void applyMcpSettings();
+  app.on("before-quit", () => void mcpHandle?.close());
+
+  /** Validate, persist and start a job (renderer and MCP share this path). */
+  function startJob(req: unknown) {
+    if (!engine || !jobStore) throw new Error("Service not initialized");
+    const job = buildJob(req);
     // Fail fast with a clear, actionable message if the browser is missing,
     // instead of creating a job that is guaranteed to crash on launch.
     if (!engine.isBrowserReady()) {
@@ -112,46 +219,21 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
         "Playwright browsers are not installed. Open Settings → Playwright Browsers and click Install Now, then try again."
       );
     }
-
-    const jobId = crypto.randomUUID();
-    const job = {
-      id: jobId,
-      name: input.name,
-      date: new Date().toISOString(),
-      status: "pending",
-      data: {
-        keywords,
-        lang: input.lang,
-        zoom: resolved.zoom,
-        lat: input.lat,
-        lon: input.lon,
-        depth: resolved.depth,
-        email: input.email,
-        fast_mode: resolved.fastMode,
-        radius: resolved.radius,
-        max_time: maxTimeSec,
-        proxies,
-        delay: input.delay,
-        strategy,
-        monitor_reviews: input.monitor_reviews,
-        place_pages: input.place_pages,
-        search_transport: input.search_transport,
-        reviews_after: input.reviews_after,
-        reviews_before: input.reviews_before,
-      },
-    };
-
     jobStore.create(job);
-    log.info(`Job ${jobId} created: "${job.name}" (${keywords.length} keywords)`);
-
-    // Start scraping in background
+    log.info(`Job ${job.id} created: "${job.name}" (${job.data.keywords?.length ?? 0} keywords)`);
     engine.run(job).catch((err) => {
-      log.error(`Job ${jobId} unhandled error:`, err);
+      log.error(`Job ${job.id} unhandled error:`, err);
       emit(getWindow(), "scrape:error", err instanceof Error ? err.message : "Unknown error");
     });
-
+    emit(getWindow(), "job:status", { id: job.id, status: "pending" });
     return job;
-  });
+  }
+  // Blocked jobs waiting for their cooldown resume on their own.
+  engine.restoreResumeTimers();
+
+  // ─── Scraping ───────────────────────────────────────────────────────────────
+
+  ipcMain.handle("scrape:start", (_e, req) => startJob(req));
 
   const validId = (id: unknown): string => {
     const parsed = JobIdSchema.safeParse(id);
@@ -249,6 +331,111 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
       out.end((err?: Error | null) => (err ? reject(err) : resolve()))
     );
     return filePath;
+  });
+
+  // ─── Plugins ────────────────────────────────────────────────────────────────
+
+  ipcMain.handle("plugins:list", () => listPlugins());
+
+  ipcMain.handle("plugins:settings", () => pluginSettings!.getMasked());
+
+  ipcMain.handle("plugins:save", async (_e, patch: Partial<PluginSettings>) => {
+    if (!patch || typeof patch !== "object") throw new Error("Invalid settings");
+    const port = patch.mcp?.port;
+    if (port !== undefined && (!Number.isInteger(port) || port < 1024 || port > 65535))
+      throw new Error("MCP port must be a number between 1024 and 65535");
+    for (const [id, ex] of Object.entries(patch.exporters ?? {}))
+      if (!getExporter(id)) throw new Error(`Unknown exporter "${id}"`);
+      else if (typeof ex?.config !== "object") throw new Error(`Invalid config for ${id}`);
+    const saved = pluginSettings!.update(patch);
+    if (patch.mcp) await applyMcpSettings();
+    return saved;
+  });
+
+  ipcMain.handle("plugins:export", async (_e, id: string, exporterId: string) => {
+    const jobId = validId(id);
+    const job = jobStore?.get(jobId);
+    const exporter = getExporter(String(exporterId));
+    if (!job || !scanStore) throw new Error("Job not found");
+    if (!exporter) throw new Error(`Unknown exporter "${exporterId}"`);
+    let filePath: string | undefined;
+    if (exporter.target === "file") {
+      const win = getWindow();
+      if (!win) return null;
+      const ext = exporter.fileExtension ?? "txt";
+      const picked = await dialog.showSaveDialog(win, {
+        title: `Export as ${exporter.meta.name}`,
+        defaultPath: `results-${jobId.slice(0, 8)}.${ext}`,
+        filters: [
+          { name: exporter.meta.name, extensions: [ext] },
+          { name: "All Files", extensions: ["*"] },
+        ],
+      });
+      if (!picked.filePath) return null;
+      filePath = picked.filePath;
+    }
+    const config = pluginSettings!.exporterConfig(exporter.meta.id);
+    let last = 0;
+    const result = await runExport(exporter.meta.id, leadSource(scanStore, jobId, job.name), {
+      config,
+      filePath,
+      onProgress: (done, total) => {
+        if (Date.now() - last < 250 && done < total) return;
+        last = Date.now();
+        emit(getWindow(), "plugins:export-progress", {
+          jobId,
+          exporter: exporter.meta.id,
+          done,
+          total,
+        });
+      },
+    });
+    emit(getWindow(), "plugins:exported", { jobId, exporter: exporter.meta.id, ...result });
+    return result;
+  });
+
+  /** Visit public bot-detection pages with the configured Google engine. */
+  ipcMain.handle("plugins:detectors", async () => {
+    if (detectorRun) return detectorRun;
+    detectorRun = (async () => {
+      const { plugin, fallbackReason } = resolveBrowserEngine(
+        pluginSettings!.getPublic().googleBrowser,
+        "google"
+      );
+      if (fallbackReason) emit(getWindow(), "plugins:detector-site", { note: fallbackReason });
+      const launched = await plugin.launch({ headless: true });
+      const ctx = await launched.browser.newContext(identityContextOptions(launched));
+      try {
+        return await runDetectors(() => ctx.newPage(), {
+          engine: launched.engine,
+          flavor: launched.flavor,
+          outDir: path.join(DATA_DIR, "detectors", new Date().toISOString().replace(/[:.]/g, "-")),
+          onSite: (r) => emit(getWindow(), "plugins:detector-site", r),
+        });
+      } finally {
+        await ctx.close().catch(() => {});
+        await launched.close();
+      }
+    })().finally(() => {
+      detectorRun = null;
+    });
+    return detectorRun;
+  });
+
+  ipcMain.handle("plugins:openFolder", () => {
+    fs.mkdirSync(path.join(DATA_DIR, "plugins"), { recursive: true });
+    void shell.openPath(path.join(DATA_DIR, "plugins"));
+  });
+
+  ipcMain.handle("mcp:status", () => mcpStatus());
+
+  /** The bearer token, for the "copy config" button (never stored in the page). */
+  ipcMain.handle("mcp:token", () => pluginSettings!.getPublic().mcp.token);
+
+  ipcMain.handle("mcp:regenerateToken", async () => {
+    pluginSettings!.regenerateMcpToken();
+    await applyMcpSettings();
+    return mcpStatus();
   });
 
   // ─── Playwright ─────────────────────────────────────────────────────────────
