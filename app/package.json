@@ -86,5 +86,25 @@
     "camoufox-js": {
       "better-sqlite3": "$better-sqlite3"
     }
-  }
+  },
+  "license": "MIT",
+  "author": "Abdul Aziz",
+  "homepage": "https://userisaziz.github.io/google-maps-leads-scraper/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/userisaziz/google-maps-leads-scraper.git"
+  },
+  "bugs": {
+    "url": "https://github.com/userisaziz/google-maps-leads-scraper/issues"
+  },
+  "keywords": [
+    "google-maps",
+    "google-maps-scraper",
+    "lead-generation",
+    "web-scraping",
+    "electron",
+    "email-extractor",
+    "business-leads",
+    "mcp"
+  ]
 }

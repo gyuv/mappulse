@@ -2,11 +2,14 @@
 
 # Google Maps Leads Scraper
 
-**Turn any area on Google Maps into a lead list — from your own desktop.**
+**Free, open-source Google Maps scraper: turn any area into a lead list — from your own desktop.**
 
 A cross-platform Electron app that scans Google Maps tile by tile with an adaptive grid, enriches each business from its own website, survives rate limits and CAPTCHAs, and checkpoints everything to SQLite so a crash never costs you work.
 
+Use it to build prospect lists — restaurants, dentists, agencies, any category — with business names, addresses, phone numbers, websites and emails found on their own sites, exported to CSV.
+
 [![Release](https://img.shields.io/github/v/release/userisaziz/google-maps-leads-scraper?label=release&color=22c55e)](https://github.com/userisaziz/google-maps-leads-scraper/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue)](https://github.com/userisaziz/google-maps-leads-scraper/releases)
 
 [Download](https://userisaziz.github.io/google-maps-leads-scraper/) · [Watch it work](#watch-it-work) · [Architecture](#architecture) · [How a scan runs](#how-a-scan-runs) · [Features](#features) · [Getting started](#getting-started) · [Installation help](#installation-troubleshooting)
@@ -401,3 +404,11 @@ If your file manager blocks it, right-click → **Properties** → **Permissions
 **Built with Electron + Patchright + React**
 
 </div>
+
+---
+
+## License
+
+[MIT](LICENSE) © 2026 Abdul Aziz. Use it, change it, ship it.
+
+Scraping Google Maps may breach Google's terms of service. You are responsible for how you use the data and for complying with the laws that apply to you, including privacy and anti-spam rules when you contact the businesses you find.
