@@ -10,6 +10,9 @@ const rot: Cipher = {
   decrypt: (s) => Buffer.from(s, "base64").toString(),
 };
 
+// Hermetic: never read the machine's real plugin downloads (Camoufox may be installed).
+process.env.GMAPS_PLUGIN_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "plg-dir-"));
+
 function tmpFile(): string {
   return path.join(fs.mkdtempSync(path.join(os.tmpdir(), "plg-")), "plugins.json");
 }
