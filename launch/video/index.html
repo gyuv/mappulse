@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      :root {
+        --ground: #0b0d12;
+        --panel: #12151c;
+        --ink: #f5f6f8;
+        --muted: #9aa1b2;
+        --accent: #0a84ff;
+        --font-display: "Inter", sans-serif;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: var(--ground);
+      }
+      #root {
+        position: absolute;
+        inset: 0;
+        background: var(--ground);
+        font-family: var(--font-display);
+        color: var(--ink);
+      }
+
+      /* The real recording: 1280x804 scaled to 1080 high (x1.343), with the
+         left 210px (the sidebar, which still shows the app's old name) cropped. */
+      #stage {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1437px;
+        height: 1080px;
+        overflow: hidden;
+        background: var(--panel);
+      }
+      #scan {
+        position: absolute;
+        left: -282px;
+        top: 0;
+        width: 1719px;
+        height: 1080px;
+        object-fit: fill;
+      }
+
+      /* The text column */
+      #col {
+        position: absolute;
+        left: 1437px;
+        top: 0;
+        width: 483px;
+        height: 1080px;
+        background: var(--ground);
+      }
+      .cap {
+        position: absolute;
+        left: 44px;
+        right: 40px;
+        top: 50%;
+        margin-top: -150px;
+        font-size: 46px;
+        font-weight: 700;
+        line-height: 1.14;
+        letter-spacing: -0.02em;
+        overflow-wrap: break-word;
+        min-width: 0;
+      }
+      .cap .hl {
+        color: var(--accent);
+      }
+      #note {
+        position: absolute;
+        left: 44px;
+        right: 40px;
+        bottom: 44px;
+        font-size: 28px;
+        line-height: 1.3;
+        color: var(--muted);
+      }
+
+      #stats {
+        position: absolute;
+        left: 44px;
+        right: 40px;
+        top: 50%;
+        margin-top: -250px;
+      }
+      .stat {
+        margin-bottom: 34px;
+      }
+      .stat .n {
+        font-size: 128px;
+        font-weight: 900;
+        line-height: 1;
+        letter-spacing: -0.04em;
+      }
+      .stat .l {
+        margin-top: 6px;
+        font-size: 30px;
+        font-weight: 400;
+        color: var(--muted);
+      }
+      #stats-src {
+        font-size: 28px;
+        line-height: 1.3;
+        color: var(--muted);
+      }
+
+      /* End card */
+      #end {
+        position: absolute;
+        inset: 0;
+        background: var(--ground);
+      }
+      #end-icon {
+        position: absolute;
+        left: 50%;
+        top: 190px;
+        width: 220px;
+        height: 220px;
+        margin-left: -110px;
+        border-radius: 48px;
+      }
+      #end-name {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 450px;
+        text-align: center;
+        font-size: 96px;
+        font-weight: 900;
+        letter-spacing: -0.035em;
+      }
+      #end-sub {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 580px;
+        text-align: center;
+        font-size: 40px;
+        font-weight: 400;
+        color: var(--muted);
+      }
+      #end-url {
+        position: absolute;
+        left: 50%;
+        top: 700px;
+        width: 1060px;
+        margin-left: -530px;
+        padding: 26px 0;
+        text-align: center;
+        font-size: 40px;
+        font-weight: 700;
+        border-radius: 20px;
+        background: var(--accent);
+        color: #fff;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="31.5"
+      data-width="1920"
+      data-height="1080"
+    >
+      <div id="stage"></div>
+      <div id="col"></div>
+
+      <video
+        id="scan"
+        class="clip"
+        src="assets/scan.mp4"
+        muted
+        playsinline
+        data-start="0"
+        data-duration="27"
+        data-media-start="0"
+        data-playback-rate="4.5"
+        data-track-index="0"
+        style="z-index: 1"
+      ></video>
+
+      <p id="c1" class="clip cap" data-start="0" data-duration="4.5" data-track-index="1" style="margin-left: 1437px; z-index: 3">
+        One Google Maps search stops at <span class="hl">100 places.</span>
+      </p>
+      <p id="c2" class="clip cap" data-start="4.5" data-duration="5.5" data-track-index="1" style="margin-left: 1437px; z-index: 3">
+        So the app searches the area <span class="hl">one tile at a time.</span>
+      </p>
+      <p id="c3" class="clip cap" data-start="10" data-duration="6.5" data-track-index="1" style="margin-left: 1437px; z-index: 3">
+        Each business is checked on its own website for <span class="hl">emails and phones.</span>
+      </p>
+      <p id="c4" class="clip cap" data-start="16.5" data-duration="6" data-track-index="1" style="margin-left: 1437px; z-index: 3">
+        Crowded tiles split into four, so <span class="hl">nothing hides</span> behind the cap.
+      </p>
+
+      <div id="stats" class="clip" data-start="22.5" data-duration="4.5" data-track-index="1" style="margin-left: 1437px; z-index: 3">
+        <div class="stat"><div class="n" id="s1">224</div><div class="l">leads found</div></div>
+        <div class="stat"><div class="n" id="s2">88</div><div class="l">with an email</div></div>
+        <div class="stat"><div class="n" id="s3">106 s</div><div class="l">start to finish</div></div>
+        <div id="stats-src">Real run: cafes in Dubai, 2.5 km, Quick strategy.</div>
+      </div>
+
+      <p id="note" class="clip" data-start="0" data-duration="22.5" data-track-index="2" style="margin-left: 1437px; z-index: 3">
+        A real scan, recorded in the app and shown at 4.5x speed.
+      </p>
+
+      <!-- Sound: a CC0 music bed (Freesound, circlevalleysounds), a pop as each number lands, an impact on the end card. -->
+      <audio id="music" src="assets/music.mp3" data-start="0" data-duration="30.19" data-volume="1" data-track-index="4"></audio>
+      <audio id="sfx-pop-1" src="assets/sfx/pop1.wav" data-start="22.7" data-duration="0.5" data-volume="1" data-track-index="5"></audio>
+      <audio id="sfx-pop-2" src="assets/sfx/pop2.wav" data-start="23.2" data-duration="0.5" data-volume="1" data-track-index="5"></audio>
+      <audio id="sfx-pop-3" src="assets/sfx/pop3.wav" data-start="23.7" data-duration="0.5" data-volume="1" data-track-index="5"></audio>
+      <audio id="sfx-impact" src="assets/sfx/riser.wav" data-start="26.5" data-duration="4.13" data-volume="1" data-fade-out="1.2" data-track-index="5"></audio>
+
+      <div id="end" class="clip" data-start="27" data-duration="4.5" data-track-index="3" style="z-index: 5">
+        <img id="end-icon" src="assets/icon.png" alt="Google Maps Leads Scraper icon" />
+        <div id="end-name">Google Maps Leads Scraper</div>
+        <div id="end-sub">Free and open source (MIT) · Windows, macOS, Linux</div>
+        <div id="end-url">github.com/userisaziz/google-maps-leads-scraper</div>
+      </div>
+    </div>
+
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      const IN = { opacity: 0, y: 24, filter: "blur(8px)" };
+      const SHOWN = { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.4, ease: "power3.out" };
+
+      // Captions: enter, then leave just before the clip ends.
+      [
+        ["#c1", 0, 4.5],
+        ["#c2", 4.5, 10],
+        ["#c3", 10, 16.5],
+        ["#c4", 16.5, 22.5],
+      ].forEach(([id, start, end]) => {
+        tl.fromTo(id, IN, SHOWN, start + 0.05);
+        tl.to(id, { opacity: 0, duration: 0.25, ease: "power2.in" }, end - 0.35);
+      });
+
+      // Stats: three numbers, one after another.
+      ["#s1", "#s2", "#s3"].forEach((id, i) => {
+        tl.fromTo(
+          id,
+          { opacity: 0, y: 30, filter: "blur(10px)" },
+          { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.45, ease: "power3.out" },
+          22.6 + i * 0.5,
+        );
+      });
+      tl.fromTo(
+        "#stats-src",
+        { opacity: 0 },
+        { opacity: 1, duration: 0.4, ease: "power2.out" },
+        23.3,
+      );
+
+      // End card: icon, name, line, then the address.
+      tl.fromTo("#end-icon", { opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1, duration: 0.5, ease: "back.out(1.6)" }, 27.15);
+      tl.fromTo("#end-name", IN, SHOWN, 27.45);
+      tl.fromTo("#end-sub", IN, SHOWN, 27.75);
+      tl.fromTo("#end-url", IN, SHOWN, 28.1);
+
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>
