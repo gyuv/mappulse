@@ -4,17 +4,290 @@
 
 **Free, open-source, 100% local Google Maps lead extraction — no AI, no APIs, no payments.**
 
+🚀 **2★** — [Star the repo](https://github.com/userisaziz/google-maps-leads-scraper) if you find it helpful! <a href="https://star-history.com/#userisaziz/google-maps-leads-scraper" target="_blank">📊 Star History</a>
+
 Turn any area into a structured lead list from your desktop. Deterministic tile-by-tile extraction. All data stays on your machine.
 
-[![Release](https://img.shields.io/github/v/release/userisaziz/google-maps-leads-scraper?label=release&color=22c55e)](https://github.com/userisaziz/google-maps-leads-scraper/releases)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue)](https://github.com/userisaziz/google-maps-leads-scraper/releases)
-[![Tech Stack](https://img.shields.io/badge/tech-Electron%2033%20%7C%20React%2018%20%7C%20Tailwind%204%20%7C%20Patchright%20%7C%20SQLite-blueviolet)](https://github.com/userisaziz/google-maps-leads-scraper)
-[![Downloads](https://img.shields.io/github/downloads/userisaziz/google-maps-leads-scraper/total-orange)](https://github.com/userisaziz/google-maps-leads-scraper/releases)
+<!-- Sponsor -->
+[![Become a Sponsor](https://img.shields.io/badge/Support%20me-on%20GitHub-181717)](https://github.com/sponsors/userisaziz)
 
 </div>
 
 ## 📡 SEO • GEO • AMD Metadata
+
+<div align="center">
+
+<!-- Open Graph / Social Media -->
+<meta property="og:title" content="Google Maps Leads Scraper - 100% Local Lead Extraction">
+<meta property="og:description" content="Extract structured business leads from Google Maps tile-by-tile, completely on your desktop. No APIs, no AI services, no monthly payments. Free, open-source Electron app.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://github.com/userisaziz/google-maps-leads-scraper">
+<meta property="og:image" content="https://userisaziz.github.io/google-maps-leads-scraper/assets/screenshot.png">
+<meta property="og:site_name" content="Google Maps Leads Scraper">
+<meta property="og:locale" content="en_US">
+
+<!-- Twitter -->
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Google Maps Leads Scraper - 100% Local Lead Extraction">
+<meta name="twitter:description" content="Extract structured business leads from Google Maps tile-by-tile, completely on your desktop. No APIs, no AI services, no monthly payments.">
+<meta name="twitter:image" content="https://userisaziz.github.io/google-maps-leads-scraper/assets/screenshot.png">
+
+<!-- Geo / Location -->
+<meta name="geo.region" content="Global">
+<meta name="geo.placename" content="Google Maps">
+<meta name="geo.position" content="0.000000,0.000000">
+
+<!-- AMD Dependency Declaration -->
+<!-- This project uses: Electron 33, React 18, Vite 6, Tailwind CSS 4, Patchright, better-sqlite3, Cheerio, Zod -->
+<!-- Purpose: Deterministic tile-by-tile Google Maps lead extraction, 100% local, no AI, no APIs -->
+<!-- For: Desktop application that extracts structured business leads from Google Maps -->
+<!-- License: MIT -->
+<!-- Author: Abdul Aziz -->
+<!-- Repository: https://github.com/userisaziz/google-maps-leads-scraper -->
+<!-- Download: https://github.com/userisaziz/google-maps-leads-scraper/releases -->
+<!-- Website: https://userisaziz.github.io/google-maps-leads-scraper -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Google Maps Leads Scraper",
+  "url": "https://userisaziz.github.io/google-maps-leads-scraper/",
+  "description": "Extract structured business leads from Google Maps tile-by-tile, completely on your desktop. No APIs, no AI services, no monthly payments. Free, open-source Electron app.",
+  "applicationCategory": "BusinessApplication",
+  "operatingSystem": "Windows, macOS, Linux",
+  "downloadUrl": "https://github.com/userisaziz/google-maps-leads-scraper/releases/latest",
+  "codeRepository": "https://github.com/userisaziz/google-maps-leads-scraper",
+  "license": "https://opensource.org/licenses/MIT",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "author": { "@type": "Person", "name": "Abdul Aziz" },
+  "image": "https://raw.githubusercontent.com/userisaziz/google-maps-leads-scraper/main/assets/screenshot.png"
+}
+</script>
+
+</div>
+
+## 👀 What's New
+
+| Version | Release | Highlights |
+|---------|---------|------------|
+| **v2.4.0** | Latest | macOS Intel + Apple Silicon builds, tile-by-tile extraction, SQLite checkpoint & resume |
+| **v2.3.0** | MapReach → Google Maps Leads Scraper | Brand rename, new license, improved extraction |
+| **v2.2.0** | Resilience Engine | 429 handling, consent auto-accept, browser crash recovery |
+| **v2.1.0** | Plugin System | MCP agents, Camoufox browser, webhook exporters |
+
+<a href="https://github.com/userisaziz/google-maps-leads-scraper/releases" target="_blank">📦 View All Releases</a>
+
+---
+
+## 🌟 Quick Stats
+
+<div align="center">
+
+| Metric | Value |
+|--------|-------|
+| ⭐ **Stars** | [![Stars](https://img.shields.io/github/stars/userisaziz/google-maps-leads-scraper?style=social)](https://github.com/userisaziz/google-maps-leads-scraper/stargazers) |
+| 🍴 **Forks** | [![Forks](https://img.shields.io/github/forks/userisaziz/google-maps-leads-scraper?style=social)](https://github.com/userisaziz/google-maps-leads-scraper/network) |
+| 📦 **Releases** | [![Releases](https://img.shields.io/github/releases/userisaziz/google-maps-leads-scraper)](https://github.com/userisaziz/google-maps-leads-scraper/releases) |
+| 🐛 **Issues** | [![Issues](https://img.shields.io/github/issues/userisaziz/google-maps-leads-scraper)](https://github.com/userisaziz/google-maps-leads-scraper/issues) |
+| 🛠️ **Tech** | Electron 33 • React 18 • Tailwind 4 • Patchright • SQLite |
+
+</div>
+
+---
+
+## ✨ Features
+
+### Scraping engine
+
+| Feature | Description |
+|---------|-------------|
+| **Live tile map** | Every grid tile shows its status, result count, HTTP code and retries in real time |
+| **Checkpoint & resume** | Tiles and leads saved in SQLite as they happen. Pause / Resume, crash recovery |
+| **Adaptive grid** | Circle-clipped, centre-out tiles; dense areas re-plan one zoom finer |
+| **Full details without page visits** | Name, phone, website, address, hours, rating from search response |
+| **Streaming pipeline** | Leads enriched by parallel workers while scanning continues |
+| **HTTP-first website enrichment** | Emails from mailto, text, JSON-LD, Cloudflare-protected addresses |
+| **Optional full place pages** | Owner, review snippets, rating breakdown (slower) |
+| **Exports** | Paged results view with filters; CSV export with Excel-friendly UTF-8 |
+
+### Resilience & anti-detection
+
+| Feature | Description |
+|---------|-------------|
+| **Real browser fingerprint** | Uses your installed Google Chrome through Patchright |
+| **Persistent sessions** | One warmed browser identity per exit IP, reused across keywords |
+| **Clear failure reasons** | Every search classified (ok, empty, consent, 429, CAPTCHA, block, parse, network) |
+| **Smart blocking response** | 429s honour Retry-After; repeated blocks pause job 20-60 min |
+| **Proxies** | http/https/socks5 with auth; website checks go direct |
+| **Browser crash recovery** | Relaunches browser and continues |
+| **Chrome-TLS HTTP (`impit`)** | Optional search transport with Chrome's own TLS/HTTP/2 fingerprint |
+
+### Desktop app
+
+| Feature | Description |
+|---------|-------------|
+| **Cross-platform** | Windows (x64), macOS (Intel + Apple Silicon), Linux (AppImage) |
+| **Interactive map** | Pick centre by clicking, drag marker, see coverage in Leaflet |
+| **Dark / light theme** | System-aware toggle |
+| **Auto-update** | Built-in updater checks GitHub Releases |
+
+---
+
+## 📂 Where Your Data Lives
+
+Everything stays on your machine in `~/.gmaps-scraper/`:
+
+| File | Holds |
+|------|-------|
+| `jobs.db` | One row per job: name, config, status, failure reason |
+| `scan.db` | `tiles` (per-tile status, zoom, size, results) and `places` (unique leads) |
+| `reviews.db` | Review history for jobs with Monitor reviews on |
+| `telemetry.db` | Run statistics used by the Dashboard |
+| `identities/` | Warmed browser profile per exit IP |
+
+**Open the folder from the app:** Settings → Open data folder.
+
+---
+
+## ⏱️ How a scan runs
+
+1. **Plan.** Your radius and strategy become a grid. Tiles outside the circle are dropped; walked centre-outwards.
+2. **Search a tile.** One Maps request per tile, HTTP-first. Response carries name, category, phone, website, address, lat/lng, rating, place ID.
+3. **Dedupe.** A place already seen in an overlapping tile is not counted again.
+4. **Refine when saturated.** If a tile returns full results, splits into four finer tiles.
+5. **Enrich in parallel.** Worker pool visits each business's website for email, socials, contact pages; checks MX records.
+6. **Checkpoint continuously.** Tile status and lead rows written as they happen.
+7. **Finish, or pause honestly.** Completion, cancellation, rate-limit pause, or interrupted job.
+
+---
+
+## 🛠️ Strategies
+
+| Strategy | Zoom | Scroll depth | Mode | Trade-off |
+|----------|------|--------------|------|-----------|
+| **Quick** | 14 | 3 | fast mode (reduced payload) | fastest, basic fields |
+| **Standard** | 15 | 10 | full | balanced coverage and speed |
+| **Detailed** | 16 | 20 | full | denser grid, deeper scroll |
+| **Deep** | 17 | 40 | full | maximum coverage, slowest |
+
+---
+
+## 📂 Project structure
+
+```
+├ app/                        Electron desktop application
+│   ├── src/
+│   │   ├── main/
+│   │   │   ├── scraper/        engine, grid, cell search, pipeline, enrichment,
+│   │   │   │                   browser, identity, proxies, resilience, csv, reviews
+│   │   │   ├── store/          SQLite persistence (jobs, scan checkpoint, reviews)
+│   │   │   ├── probe.ts        Block/fingerprint probe CLI
+│   │   │   ├── ipc.ts          IPC handlers (renderer ↔ main)
+│   │   │   └── updater.ts      Auto-update logic
+│   │   ├── preload/            Context bridge
+│   │   └── renderer/           React UI (views, components, hooks)
+│   ├── electron-builder.yml    Packaging, targets, artifact names, publish config
+│   └── scripts/                Build helpers (browser bundling)
+├ website/                    Download landing page (GitHub Pages)
+├ rust/mapreach/              The same engine as a browserless Rust crate + CLI
+├ assets/                     README and website images, plus the scan recording
+├ docs/                       Reviews, measurements and the Rust/Tauri plan
+└ .github/workflows/          CI (checks on every PR), releases, website deploy
+```
+
+---
+
+## 🚀 Getting started
+
+### Prerequisites
+
+- **Node.js** 20+
+- **npm**
+
+### Development
+
+```bash
+cd app
+npm ci
+npm run dev
+```
+
+This compiles the main/preload processes, starts the Vite dev server, and launches Electron with hot reload. Scraping uses your installed Google Chrome if present (recommended); otherwise install the built-in browser from Settings.
+
+### Build
+
+```bash
+npm run build:mac     # macOS (Intel + Apple Silicon)
+npm run build:win     # Windows x64
+npm run build:linux   # Linux AppImage
+npm run build:all     # everything
+```
+
+Artifacts land in `app/release/` and are named `GoogleMapsLeadsScraper-…` (see [Releases](#releases)).
+
+### Test
+
+```bash
+npm test              # all tests (fetches a Node build of SQLite on first run)
+npm run typecheck     # renderer, main and preload
+npm run lint          # ESLint (type-aware)
+npm run format:check  # Prettier
+```
+
+CI runs all of these on every pull request.
+
+### Block probe
+
+```bash
+npm run probe -- --keyword "dentist" --lat 25.08 --lon 55.14 --tiles 20
+npm run probe -- --keyword x --lat 25.08 --lon 55.14 --fingerprint   # what Google can see about the browser
+npm run probe -- --keyword "cafe" --lat 25.08 --lon 55.14 --transport all   # api vs page vs impit
+npm run probe -- --detectors --out detector-report                        # bot-detector pages, no Google traffic
+```
+
+Scans a few tiles with no retries and prints each search's outcome, HTTP status, size and latency, stopping early if Google starts blocking. Use it to check whether a connection or proxy is being rate-limited before running a big job.
+
+---
+
+## 📖 Documentation
+
+- **[Website](https://userisaziz.github.io/google-maps-leads-scraper/)** — Download landing page, published from `website/` to GitHub Pages
+- **[Releases](https://github.com/userisaziz/google-maps-leads-scraper/releases)** — Binaries for all platforms
+- **[GitHub Wiki](https://github.com/userisaziz/google-maps-leads-scraper/wiki)** — Additional docs and tutorials (coming soon)
+
+---
+
+## 🤝 Contributing
+
+Want to improve this project? See [CONTRIBUTING.md](CONTRIBUTING.md) for:
+
+- How to report bugs
+- How to suggest features
+- Development setup instructions
+- Code style guidelines
+- Pull request process
+
+<details>
+<summary>💡 Quick ways to contribute</summary>
+
+- **Submit a bug report** — Use the issue template
+- **Suggest a feature** — Open an issue with "Feature:" prefix
+- **Improve documentation** — Add missing tables, clarify steps
+- **Submit a pull request** — Follow the contributing guide
+- **Spread the word** — Share on social media, Reddit, relevant communities
+
+</details>
+
+---
+
+## 📄 License
+
+[MIT](LICENSE) © 2026 Abdul Aziz. Use it, change it, ship it.
+
+Scraping Google Maps may breach Google's terms of service. You are responsible for how you use the data and for complying with the laws that apply to you, including privacy and anti-spam rules when you contact the businesses you find.
+
+<a href="#inventory" title="Back to top">↑</a>
 
 <div align="center">
 

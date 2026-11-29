@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 jobs:
   release:
@@ -37,7 +38,12 @@ jobs:
 
       # Never publish a release that fails its own checks.
       - name: Test
-        run: npm test
+        run: npm run test
+
+      - name: Update CHANGELOG
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          echo "## [$TAG] - $(date +%Y-%m-%d)" | cat - CHANGELOG.md > tmp && mv tmp CHANGELOG.md
 
       - name: Build & publish
         run: npm run build:${{ matrix.platform }} -- --publish always
