@@ -320,9 +320,9 @@ Scraping Google Maps may breach Google's terms of service. You are responsible f
 
 ## 🎥 Watch it work
 
-**Launch video (31 s, with sound):** [assets/launch-video.mp4](https://github.com/userisaziz/google-maps-leads-scraper/blob/main/assets/launch-video.mp4) — a real scan, start to finish, with the run's own numbers. Built with [HyperFrames](https://github.com/heygen-com/hyperframes); the project and sound credits are in [`launch/video`](launch/video).
+**Launch video (55 s, with sound):** [assets/launch-video.mp4](https://github.com/userisaziz/google-maps-leads-scraper/blob/main/assets/launch-video.mp4) — a walkthrough of how the app searches an area tile by tile, from a real scan.
 
-[![Launch video: one Google Maps search stops at 100 places, so the app searches tile by tile](assets/launch-video-poster.jpg)](https://github.com/userisaziz/google-maps-leads-scraper/blob/main/assets/launch-video.mp4)
+[![Launch video: find every business, tile by tile](assets/launch-video-poster.jpg)](https://github.com/userisaziz/google-maps-leads-scraper/blob/main/assets/launch-video.mp4)
 
 This is the app scanning 2.5 km of Dubai, one tile at a time. The tile being searched is the one lit up in the grid; every pin that appears is a business that came out of that tile.
 
@@ -720,9 +720,9 @@ Scraping Google Maps may breach Google's terms of service. You are responsible f
 
 ## Watch it work
 
-**Launch video (31 s, with sound):** [`assets/launch-video.mp4`](https://github.com/userisaziz/google-maps-leads-scraper/blob/main/assets/launch-video.mp4) — a real scan, start to finish, with the run's own numbers. Built with [HyperFrames](https://github.com/heygen-com/hyperframes); the project and sound credits are in [`launch/video`](launch/video).
+**Launch video (55 s, with sound):** [`assets/launch-video.mp4`](https://github.com/userisaziz/google-maps-leads-scraper/blob/main/assets/launch-video.mp4) — a walkthrough of how the app searches an area tile by tile, from a real scan.
 
-[![Launch video: one Google Maps search stops at 100 places, so the app searches tile by tile](assets/launch-video-poster.jpg)](https://github.com/userisaziz/google-maps-leads-scraper/blob/main/assets/launch-video.mp4)
+[![Launch video: find every business, tile by tile](assets/launch-video-poster.jpg)](https://github.com/userisaziz/google-maps-leads-scraper/blob/main/assets/launch-video.mp4)
 
 This is the app scanning 2.5 km of Dubai, one tile at a time. The tile being searched is the one lit up in the grid; every pin that appears is a business that came out of that tile.
 
