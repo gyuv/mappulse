@@ -1,14 +1,18 @@
 import { useQueries } from "@tanstack/react-query";
 import {
+  ChevronDown,
+  ChevronRight,
   Download,
   Eye,
   Loader2,
   Map as MapIcon,
   MessageSquare,
+  Pause,
   Play,
   Plus,
   RefreshCw,
   Search,
+  Square,
   Trash2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -25,6 +29,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useDeleteJob, useExportJob, useJobs } from "@/hooks/use-jobs";
+import { campaignStatus, chunkProgress, groupJobs, type JobRow } from "@/lib/campaign-groups";
 import { openJob, REASON_LABEL } from "@/lib/live-scan";
 import { api, type Job, type JobSummary } from "@/lib/wails";
 import type { View } from "@/lib/navigation";
@@ -130,6 +135,114 @@ export function JobsView({ onNavigate }: { onNavigate: (view: View) => void }) {
     }
   };
 
+  const jobIndex = new Map((jobs ?? []).map((j, i) => [j.id, i] as const));
+  const rows = groupJobs(jobs ?? []);
+  const [openCampaigns, setOpenCampaigns] = useState<Set<string>>(new Set());
+  const toggleCampaign = (id: string) =>
+    setOpenCampaigns((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const renderJob = (job: Job, nested = false) => {
+    const i = jobIndex.get(job.id) ?? 0;
+    const keywords = job.data?.keywords ?? [];
+    const s = summaryOf(i);
+    const hasLeads = (s?.places ?? 0) > 0;
+    return (
+      <TableRow key={job.id}>
+        <TableCell className={nested ? "pl-9 font-medium" : "font-medium"}>
+          {nested ? (job.data?.campaign_chunk ?? job.name) : job.name || "Untitled"}
+        </TableCell>
+        <TableCell className="whitespace-nowrap text-muted-foreground">
+          {relativeTime(job.date)}
+        </TableCell>
+        <TableCell>
+          <div className="flex flex-col items-start gap-0.5">
+            <div className="flex items-center gap-1.5">
+              <StatusBadge status={job.status} />
+              {job.data?.monitor_reviews && (
+                <Badge
+                  variant="secondary"
+                  className="gap-1 text-[10px]"
+                  title="Review monitoring enabled"
+                >
+                  <MessageSquare className="h-3 w-3" />
+                  {reviewsTracked !== null ? `${reviewsTracked} tracked` : "reviews"}
+                </Badge>
+              )}
+            </div>
+            <JobReason job={job} />
+          </div>
+        </TableCell>
+        <TableCell className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
+          {s ? (
+            <>
+              <span className="text-foreground">{s.places}</span> leads, {s.withEmail} ✉
+              {s.tilesTotal > 0 && (
+                <div className="text-[10px]">
+                  {s.tilesDone}/{s.tilesTotal} tiles
+                  {s.tilesFailed ? `, ${s.tilesFailed} failed` : ""}
+                </div>
+              )}
+            </>
+          ) : (
+            "n/a"
+          )}
+        </TableCell>
+        <TableCell className="max-w-[200px] text-muted-foreground">
+          <span className="block truncate">
+            {truncate(keywords.slice(0, 2).join(", "), 40)}
+            {keywords.length > 2 ? "…" : ""}
+          </span>
+        </TableCell>
+        <TableCell>
+          <div className="flex items-center justify-end gap-1">
+            {RESUMABLE.has(job.status) && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 px-2 text-xs"
+                onClick={() => void resume(job)}
+                disabled={resuming === job.id}
+                title="Continue from the last checkpoint"
+              >
+                {resuming === job.id ? (
+                  <Loader2 className="h-3 w-3 motion-safe:animate-spin" />
+                ) : (
+                  <Play className="h-3 w-3" />
+                )}
+                Resume
+              </Button>
+            )}
+            <IconButton title="Show on map" onClick={() => void showOnMap(job)}>
+              <MapIcon className="h-3.5 w-3.5" />
+            </IconButton>
+            <IconButton
+              title="View results"
+              disabled={!hasLeads}
+              onClick={() => setResultsJob(job)}
+            >
+              <Eye className="h-3.5 w-3.5" />
+            </IconButton>
+            <IconButton
+              title="Export CSV"
+              disabled={!hasLeads || exportJob.isPending}
+              onClick={() => exportJob.mutate(job.id)}
+            >
+              <Download className="h-3.5 w-3.5" />
+            </IconButton>
+            <IconButton title="Delete job" danger onClick={() => handleDelete(job.id)}>
+              <Trash2 className="h-3.5 w-3.5" />
+            </IconButton>
+          </div>
+        </TableCell>
+      </TableRow>
+    );
+  };
+
   return (
     <div className="flex h-full flex-col overflow-hidden">
       <div className="flex items-center justify-between border-b px-6 py-4">
@@ -184,104 +297,20 @@ export function JobsView({ onNavigate }: { onNavigate: (view: View) => void }) {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {jobs.map((job, i) => {
-                  const keywords = job.data?.keywords ?? [];
-                  const s = summaryOf(i);
-                  const hasLeads = (s?.places ?? 0) > 0;
-                  return (
-                    <TableRow key={job.id}>
-                      <TableCell className="font-medium">{job.name || "Untitled"}</TableCell>
-                      <TableCell className="whitespace-nowrap text-muted-foreground">
-                        {relativeTime(job.date)}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex flex-col items-start gap-0.5">
-                          <div className="flex items-center gap-1.5">
-                            <StatusBadge status={job.status} />
-                            {job.data?.monitor_reviews && (
-                              <Badge
-                                variant="secondary"
-                                className="gap-1 text-[10px]"
-                                title="Review monitoring enabled"
-                              >
-                                <MessageSquare className="h-3 w-3" />
-                                {reviewsTracked !== null ? `${reviewsTracked} tracked` : "reviews"}
-                              </Badge>
-                            )}
-                          </div>
-                          <JobReason job={job} />
-                        </div>
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
-                        {s ? (
-                          <>
-                            <span className="text-foreground">{s.places}</span> leads, {s.withEmail}{" "}
-                            ✉
-                            {s.tilesTotal > 0 && (
-                              <div className="text-[10px]">
-                                {s.tilesDone}/{s.tilesTotal} tiles
-                                {s.tilesFailed ? `, ${s.tilesFailed} failed` : ""}
-                              </div>
-                            )}
-                          </>
-                        ) : (
-                          "n/a"
-                        )}
-                      </TableCell>
-                      <TableCell className="max-w-[200px] text-muted-foreground">
-                        <span className="block truncate">
-                          {truncate(keywords.slice(0, 2).join(", "), 40)}
-                          {keywords.length > 2 ? "…" : ""}
-                        </span>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center justify-end gap-1">
-                          {RESUMABLE.has(job.status) && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="h-7 px-2 text-xs"
-                              onClick={() => void resume(job)}
-                              disabled={resuming === job.id}
-                              title="Continue from the last checkpoint"
-                            >
-                              {resuming === job.id ? (
-                                <Loader2 className="h-3 w-3 motion-safe:animate-spin" />
-                              ) : (
-                                <Play className="h-3 w-3" />
-                              )}
-                              Resume
-                            </Button>
-                          )}
-                          <IconButton title="Show on map" onClick={() => void showOnMap(job)}>
-                            <MapIcon className="h-3.5 w-3.5" />
-                          </IconButton>
-                          <IconButton
-                            title="View results"
-                            disabled={!hasLeads}
-                            onClick={() => setResultsJob(job)}
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                          </IconButton>
-                          <IconButton
-                            title="Export CSV"
-                            disabled={!hasLeads || exportJob.isPending}
-                            onClick={() => exportJob.mutate(job.id)}
-                          >
-                            <Download className="h-3.5 w-3.5" />
-                          </IconButton>
-                          <IconButton
-                            title="Delete job"
-                            danger
-                            onClick={() => handleDelete(job.id)}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </IconButton>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
+                {rows.map((row) =>
+                  row.kind === "job" ? (
+                    renderJob(row.job)
+                  ) : (
+                    <CampaignRows
+                      key={row.id}
+                      row={row}
+                      open={openCampaigns.has(row.id)}
+                      onToggle={() => toggleCampaign(row.id)}
+                      renderJob={(j) => renderJob(j, true)}
+                      summaryOf={(j) => summaryOf(jobIndex.get(j.id) ?? 0)}
+                    />
+                  )
+                )}
               </TableBody>
             </Table>
           </div>
@@ -294,6 +323,133 @@ export function JobsView({ onNavigate }: { onNavigate: (view: View) => void }) {
         onClose={() => setResultsJob(null)}
       />
     </div>
+  );
+}
+
+/** A campaign's header row (combined progress and controls), then its chunks when open. */
+function CampaignRows({
+  row,
+  open,
+  onToggle,
+  renderJob,
+  summaryOf,
+}: {
+  row: Extract<JobRow, { kind: "campaign" }>;
+  open: boolean;
+  onToggle: () => void;
+  renderJob: (job: Job) => React.ReactNode;
+  summaryOf: (job: Job) => JobSummary | null | undefined;
+}) {
+  const [busy, setBusy] = useState(false);
+  const status = campaignStatus(row.jobs);
+  const sums = row.jobs.map(summaryOf);
+  const total = (pick: (s: JobSummary) => number) =>
+    sums.reduce((n, s) => n + (s ? pick(s) : 0), 0);
+  const leads = total((s) => s.places);
+  const emails = total((s) => s.withEmail);
+  const tilesTotal = total((s) => s.tilesTotal);
+  const tilesDone = total((s) => s.tilesDone);
+  const first = row.jobs[0];
+
+  const act = async (what: "pause" | "resume" | "cancel") => {
+    if (what === "cancel" && !window.confirm("Stop every unfinished chunk of this campaign?"))
+      return;
+    setBusy(true);
+    try {
+      const n =
+        what === "pause"
+          ? await api.pauseCampaign(row.id)
+          : what === "resume"
+            ? await api.resumeCampaign(row.id)
+            : await api.cancelCampaign(row.id);
+      toast.success(
+        `${n} chunk${n === 1 ? "" : "s"} ${what === "cancel" ? "cancelled" : what + "d"}`
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <TableRow className="bg-muted/40">
+        <TableCell className="font-medium">
+          <button
+            type="button"
+            className="flex items-center gap-1.5 text-left"
+            onClick={onToggle}
+            aria-expanded={open}
+          >
+            {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+            {row.name}
+            <Badge variant="outline" className="ml-1 text-[10px]">
+              {row.jobs.length} chunks
+            </Badge>
+          </button>
+        </TableCell>
+        <TableCell className="whitespace-nowrap text-muted-foreground">
+          {relativeTime(first.date)}
+        </TableCell>
+        <TableCell>
+          <StatusBadge status={status} />
+        </TableCell>
+        <TableCell className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
+          <span className="text-foreground">{leads}</span> leads, {emails} ✉
+          <div className="text-[10px]">
+            {chunkProgress(row.jobs)}
+            {tilesTotal > 0 ? `, ${tilesDone}/${tilesTotal} tiles` : ""}
+          </div>
+        </TableCell>
+        <TableCell className="max-w-[200px] text-muted-foreground">
+          <span className="block truncate">
+            {truncate((first.data?.keywords ?? []).slice(0, 2).join(", "), 40)}
+          </span>
+        </TableCell>
+        <TableCell>
+          <div className="flex items-center justify-end gap-1">
+            {status === "running" && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 px-2 text-xs"
+                disabled={busy}
+                onClick={() => void act("pause")}
+                title="Pause every running or waiting chunk"
+              >
+                <Pause className="h-3 w-3" />
+                Pause all
+              </Button>
+            )}
+            {(status === "paused" || status === "failed" || status === "cancelled") && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 px-2 text-xs"
+                disabled={busy}
+                onClick={() => void act("resume")}
+                title="Resume every stopped chunk"
+              >
+                <Play className="h-3 w-3" />
+                Resume all
+              </Button>
+            )}
+            {status !== "completed" && status !== "cancelled" && (
+              <IconButton
+                title="Cancel the campaign"
+                danger
+                disabled={busy}
+                onClick={() => void act("cancel")}
+              >
+                <Square className="h-3.5 w-3.5" />
+              </IconButton>
+            )}
+          </div>
+        </TableCell>
+      </TableRow>
+      {open && row.jobs.map((j) => renderJob(j))}
+    </>
   );
 }
 

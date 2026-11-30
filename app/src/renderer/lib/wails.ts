@@ -5,6 +5,8 @@
 import type {
   ApiEvent,
   ApiInterface,
+  CampaignRequest,
+  CampaignSummary,
   DetectorReport,
   ExportResult,
   Job,
@@ -21,6 +23,9 @@ import type {
 
 export type {
   ApiInterface,
+  CampaignChunk,
+  CampaignRequest,
+  CampaignSummary,
   ConfigField,
   DetectorReport,
   DetectorSiteResult,
@@ -71,6 +76,12 @@ function callApi<T>(fn: (api: ApiInterface) => Promise<T>): Promise<T> {
 export const api = {
   startScrape: (req: ScrapeRequest): Promise<Job> => callApi((a) => a.startScrape(req)),
   getJobs: (): Promise<Job[]> => callApi((a) => a.getJobs()),
+  createCampaign: (req: CampaignRequest): Promise<{ campaignId: string; jobs: Job[] }> =>
+    callApi((a) => a.createCampaign(req)),
+  listCampaigns: (): Promise<CampaignSummary[]> => callApi((a) => a.listCampaigns()),
+  pauseCampaign: (id: string): Promise<number> => callApi((a) => a.pauseCampaign(id)),
+  resumeCampaign: (id: string): Promise<number> => callApi((a) => a.resumeCampaign(id)),
+  cancelCampaign: (id: string): Promise<number> => callApi((a) => a.cancelCampaign(id)),
   deleteJob: (id: string): Promise<void> => callApi((a) => a.deleteJob(id)),
   cancelJob: (id: string): Promise<void> => callApi((a) => a.cancelJob(id)),
   pauseJob: (id: string): Promise<void> => callApi((a) => a.pauseJob(id)),

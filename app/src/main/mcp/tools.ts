@@ -14,6 +14,7 @@ import { leadSource, runExport } from "../plugins/export-runner";
 import { toLead } from "../plugins/lead";
 import { getExporter, listPlugins } from "../plugins/registry";
 import type { ExporterConfig } from "../plugins/types";
+import type { CampaignRequest, CampaignSummary } from "../campaign-service";
 import { STRATEGIES, STRATEGY_ORDER, type Strategy } from "../scraper/strategy";
 import type { JobRecord } from "../store/jobs";
 import type { JobSummary, PlaceQuery } from "../store/scan-store";
@@ -30,12 +31,23 @@ export interface McpBackend {
   /** Where file exports go when the agent gives no path. */
   exportDir: string;
   exporterConfig(id: string): ExporterConfig;
+  /** Campaigns (one big area scanned as several jobs); read-only view. */
+  campaigns?: {
+    list(): CampaignSummary[];
+    get(id: string): (CampaignSummary & { children: JobRecord[] }) | null;
+  };
   /** Present only when the app is running and control is allowed. */
   control?: {
     start(request: Record<string, unknown>): JobRecord;
     pause(id: string): void;
     resume(id: string): boolean;
     cancel(id: string): void;
+    campaign?: {
+      start(request: CampaignRequest): { campaignId: string; jobs: JobRecord[] };
+      pause(id: string): number;
+      resume(id: string): number;
+      cancel(id: string): number;
+    };
   };
   /** Resolve "Dubai Marina" → coordinates. Injected so tests stay offline. */
   geocode?(query: string): Promise<{ lat: number; lon: number; label: string } | null>;
@@ -102,7 +114,9 @@ export function createMcpServer(b: McpBackend): McpServer {
         "Lead lists scraped from Google Maps by the user's desktop app. Use list_jobs to see scans, " +
         "query_leads to filter leads (has_email, min_rating, category, text), export_leads to send them " +
         "to CSV/JSON/Google Sheets/HubSpot/webhook. start_scan runs a new scan when the app is open; scans " +
-        "take minutes — poll get_job for progress instead of waiting.",
+        "take minutes — poll get_job for progress instead of waiting. For a large area (a city or province) " +
+        "use a campaign: start_campaign splits it into chunks that run as separate scans, one after " +
+        "another, and get_campaign shows all of them together.",
     }
   );
 
@@ -284,6 +298,53 @@ export function createMcpServer(b: McpBackend): McpServer {
     })
   );
 
+  if (b.campaigns) {
+    const campaigns = b.campaigns;
+    const campaignView = (c: CampaignSummary) => ({
+      id: c.id,
+      name: c.name,
+      created: c.created,
+      status: c.status,
+      jobs: c.jobs,
+      tiles: { total: c.tilesTotal, done: c.tilesDone },
+      leads: c.leads,
+      withEmail: c.withEmail,
+      withPhone: c.withPhone,
+    });
+    server.registerTool(
+      "list_campaigns",
+      {
+        title: "List campaigns",
+        description:
+          "Campaigns (one big area scanned as several jobs), newest first, with combined progress.",
+        inputSchema: {},
+        annotations: { readOnlyHint: true },
+      },
+      guard(() => json(campaigns.list().map(campaignView)))
+    );
+    server.registerTool(
+      "get_campaign",
+      {
+        title: "Get a campaign",
+        description:
+          "One campaign with every chunk's job: status, tiles and leads. Use the job ids with get_job, query_leads and export_leads.",
+        inputSchema: { campaign_id: z.string() },
+        annotations: { readOnlyHint: true },
+      },
+      guard(({ campaign_id }) => {
+        const c = campaigns.get(campaign_id);
+        if (!c) throw new Error(`No campaign with id ${campaign_id}. Call list_campaigns.`);
+        return json({
+          ...campaignView(c),
+          chunks: c.children.map((j) => ({
+            chunk: j.data.campaign_chunk ?? j.name,
+            ...jobView(j, b.places.summary(j.id)),
+          })),
+        });
+      })
+    );
+  }
+
   if (b.control) {
     const control = b.control;
     server.registerTool(
@@ -385,6 +446,92 @@ export function createMcpServer(b: McpBackend): McpServer {
           return json({ jobId: job_id, ok: true });
         })
       );
+    }
+
+    const cc = control.campaign;
+    if (cc) {
+      server.registerTool(
+        "start_campaign",
+        {
+          title: "Start a campaign",
+          description:
+            "Scan a large area as several chunks. Each chunk is a circle (centre + radius, up to 50 km) and becomes its own scan; they run one after another (the app's 'Scans at once' setting), so a long list of chunks does not overload the computer. Overlapping circles are fine. Returns the campaign id: follow it with get_campaign.",
+          inputSchema: {
+            name: z.string().min(1).max(150).describe("e.g. 'Riyadh Province IT companies'"),
+            keywords: z.array(z.string().min(1)).min(1).max(50),
+            chunks: z
+              .array(
+                z.object({
+                  label: z.string().min(1).max(100).describe("e.g. 'Al-Kharj'"),
+                  lat: z.number().min(-90).max(90),
+                  lon: z.number().min(-180).max(180),
+                  radius_m: z.number().min(100).max(50_000),
+                })
+              )
+              .min(1)
+              .max(200),
+            strategy: z.enum(STRATEGY_ORDER as [Strategy, ...Strategy[]]).default("standard"),
+            language: z.string().min(2).max(10).default("en"),
+            find_emails: z.boolean().default(true),
+            max_minutes_per_chunk: z
+              .number()
+              .int()
+              .min(3)
+              .max(24 * 60)
+              .default(120),
+          },
+          annotations: { readOnlyHint: false, openWorldHint: true },
+        },
+        guard((a) => {
+          const r = cc.start({
+            name: a.name,
+            keywords: a.keywords,
+            chunks: a.chunks,
+            strategy: a.strategy,
+            lang: a.language,
+            email: a.find_emails,
+            max_minutes: a.max_minutes_per_chunk,
+          });
+          return json({
+            campaignId: r.campaignId,
+            chunks: r.jobs.length,
+            jobs: r.jobs.map((j) => ({ jobId: j.id, chunk: j.data.campaign_chunk })),
+            status: "started",
+          });
+        })
+      );
+      for (const [name, title, act] of [
+        [
+          "pause_campaign",
+          "Pause every running or waiting chunk of a campaign",
+          (id: string) => cc.pause(id),
+        ],
+        [
+          "resume_campaign",
+          "Resume every stopped chunk of a campaign",
+          (id: string) => cc.resume(id),
+        ],
+        [
+          "cancel_campaign",
+          "Stop every unfinished chunk of a campaign for good (leads found so far are kept)",
+          (id: string) => cc.cancel(id),
+        ],
+      ] as const) {
+        server.registerTool(
+          name,
+          {
+            title,
+            description: title,
+            inputSchema: { campaign_id: z.string() },
+            annotations: { readOnlyHint: false, destructiveHint: name === "cancel_campaign" },
+          },
+          guard(({ campaign_id }) => {
+            if (!b.campaigns?.get(campaign_id))
+              throw new Error(`No campaign with id ${campaign_id}. Call list_campaigns.`);
+            return json({ campaignId: campaign_id, chunksAffected: act(campaign_id) });
+          })
+        );
+      }
     }
   }
 

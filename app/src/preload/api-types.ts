@@ -29,6 +29,13 @@ export interface JobData {
   error?: string;
   place_pages?: boolean;
   search_transport?: "api" | "page" | "impit";
+  /** Set on every job that belongs to a campaign (one big area scanned in chunks). */
+  campaign_id?: string;
+  campaign_name?: string;
+  /** This job's chunk of the campaign area. */
+  campaign_chunk?: string;
+  /** Position of the chunk in the campaign; sets the order they run in. */
+  campaign_index?: number;
 }
 
 export interface Job {
@@ -247,9 +254,46 @@ export interface DetectorReport {
   localOk: boolean;
 }
 
+export interface CampaignChunk {
+  label: string;
+  lat: number;
+  lon: number;
+  radius_m: number;
+}
+
+export interface CampaignRequest {
+  name: string;
+  keywords: string[];
+  strategy?: "quick" | "standard" | "detailed" | "deep";
+  lang?: string;
+  email?: boolean;
+  max_minutes?: number;
+  chunks: CampaignChunk[];
+}
+
+export interface CampaignSummary {
+  id: string;
+  name: string;
+  created: string;
+  status: "running" | "paused" | "completed" | "failed" | "cancelled";
+  /** Jobs by status, plus the total. */
+  jobs: { total: number } & Record<string, number>;
+  tilesTotal: number;
+  tilesDone: number;
+  leads: number;
+  withEmail: number;
+  withPhone: number;
+}
+
 /** The API the preload script exposes as `window.api`. */
 export interface ApiInterface {
   startScrape(req: ScrapeRequest): Promise<Job>;
+  createCampaign(req: CampaignRequest): Promise<{ campaignId: string; jobs: Job[] }>;
+  listCampaigns(): Promise<CampaignSummary[]>;
+  /** Each returns how many chunks it acted on. */
+  pauseCampaign(id: string): Promise<number>;
+  resumeCampaign(id: string): Promise<number>;
+  cancelCampaign(id: string): Promise<number>;
   getJobs(): Promise<Job[]>;
   deleteJob(id: string): Promise<void>;
   cancelJob(id: string): Promise<void>;

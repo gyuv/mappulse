@@ -7,7 +7,7 @@ import { promisify } from "util";
 import { ScraperEngine } from "./scraper/engine";
 import { MAX_CONCURRENT_JOBS } from "./scraper/slot-queue";
 import { SelectorTelemetry } from "./scraper/telemetry";
-import { JobStore } from "./store/jobs";
+import { JobStore, type JobData } from "./store/jobs";
 import { ReviewStore } from "./store/reviews";
 import { ScanStore } from "./store/scan-store";
 import { CSV_HEADERS, entryToCsvRow } from "./scraper/entry";
@@ -15,6 +15,8 @@ import { escapeCsvField } from "./scraper/csv-writer";
 import { hasSystemChrome } from "./scraper/browser";
 import { JobIdSchema } from "./schemas";
 import { buildJob } from "./jobs-service";
+import { CampaignService } from "./campaign-service";
+import { CampaignStartSchema } from "./schemas";
 import { leadSource, runExport } from "./plugins/export-runner";
 import { getExporter, getInstallable, listPlugins, resolveBrowserEngine } from "./plugins/registry";
 import { PluginSettingsStore, type Cipher, type PluginSettings } from "./plugins/settings";
@@ -150,6 +152,7 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
       exportDir: EXPORTS_FOLDER,
       exporterConfig: (id) => pluginSettings!.exporterConfig(id),
       version: app.getVersion(),
+      campaigns: { list: () => campaigns.list(), get: (id) => campaigns.get(id) },
       ...(s.mcp.allowControl
         ? {
             control: {
@@ -157,6 +160,12 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
               pause: (id) => engine!.pause(id),
               cancel: (id) => engine!.cancel(id),
               resume: (id) => engine!.resume(id),
+              campaign: {
+                start: (request) => campaigns.create(request),
+                pause: (id) => campaigns.pause(id),
+                resume: (id) => campaigns.resume(id),
+                cancel: (id) => campaigns.cancel(id),
+              },
             },
           }
         : {}),
@@ -211,9 +220,11 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
   app.on("before-quit", () => void mcpHandle?.close());
 
   /** Validate, persist and start a job (renderer and MCP share this path). */
-  function startJob(req: unknown) {
+  function startJob(req: unknown, extra?: Partial<JobData>) {
     if (!engine || !jobStore) throw new Error("Service not initialized");
     const job = buildJob(req);
+    // Campaign jobs carry their campaign's id, name and chunk from the start.
+    if (extra) job.data = { ...job.data, ...extra };
     // Fail fast with a clear, actionable message if the browser is missing,
     // instead of creating a job that is guaranteed to crash on launch.
     if (!engine.isBrowserReady()) {
@@ -235,9 +246,37 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
   // Blocked jobs waiting for their cooldown resume on their own.
   engine.restoreResumeTimers();
 
+  // A campaign is one big area scanned as several jobs; the engine's queue
+  // runs them one after another (or as many at once as the user allows).
+  const campaigns = new CampaignService({
+    jobs: { all: () => jobStore!.all() },
+    summary: (id) => scanStore?.summary(id) ?? null,
+    start: (request, extra) => startJob(request, extra),
+    pause: (id) => engine!.pause(id),
+    resume: (id) => engine!.resume(id),
+    cancel: (id) => engine!.cancel(id),
+  });
+
   // ─── Scraping ───────────────────────────────────────────────────────────────
 
   ipcMain.handle("scrape:start", (_e, req) => startJob(req));
+
+  // ─── Campaigns ──────────────────────────────────────────────────────────────
+
+  ipcMain.handle("campaign:create", (_e, req) => {
+    if (!engine?.isBrowserReady()) {
+      throw new Error(
+        "No usable browser found. Install Google Chrome, or open Settings → Browser and click Install."
+      );
+    }
+    const parsed = CampaignStartSchema.safeParse(req);
+    if (!parsed.success) throw new Error(parsed.error.issues.map((i) => i.message).join("; "));
+    return campaigns.create(parsed.data);
+  });
+  ipcMain.handle("campaign:list", () => campaigns.list());
+  ipcMain.handle("campaign:pause", (_e, id: string) => campaigns.pause(String(id)));
+  ipcMain.handle("campaign:resume", (_e, id: string) => campaigns.resume(String(id)));
+  ipcMain.handle("campaign:cancel", (_e, id: string) => campaigns.cancel(String(id)));
 
   const validId = (id: unknown): string => {
     const parsed = JobIdSchema.safeParse(id);
