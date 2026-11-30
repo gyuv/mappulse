@@ -264,6 +264,28 @@ function EnginesCard({
           </Select>
           <Hint>New scans start with this method. You can still change it per scan.</Hint>
         </div>
+        <div className="space-y-1.5">
+          <Label className="text-xs">Scans at once</Label>
+          <Select
+            value={String(settings.maxConcurrentJobs)}
+            onValueChange={(v) => void save({ maxConcurrentJobs: Number(v) })}
+          >
+            <SelectTrigger className="h-9 text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {[1, 2, 3, 4, 6, 8].map((n) => (
+                <SelectItem key={n} value={String(n)} className="text-xs">
+                  {n === 1 ? "1 (one after another)" : `${n} at the same time`}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Hint>
+            Every scan drives its own browser. Extra scans wait their turn, in order, so a big area
+            split into many scans does not overload your computer or trigger Google sooner.
+          </Hint>
+        </div>
 
         {downloads.map((p) => (
           <div

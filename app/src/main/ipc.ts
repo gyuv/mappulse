@@ -5,6 +5,7 @@ import path from "path";
 import { execFile } from "child_process";
 import { promisify } from "util";
 import { ScraperEngine } from "./scraper/engine";
+import { MAX_CONCURRENT_JOBS } from "./scraper/slot-queue";
 import { SelectorTelemetry } from "./scraper/telemetry";
 import { JobStore } from "./store/jobs";
 import { ReviewStore } from "./store/reviews";
@@ -110,6 +111,7 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
     scanStore,
     () => pluginSettings?.getPublic() ?? null
   );
+  engine.setMaxConcurrent(pluginSettings.getPublic().maxConcurrentJobs);
 
   /** Run every exporter marked "auto" once a job completes. */
   async function autoExport(jobId: string): Promise<void> {
@@ -221,11 +223,13 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
     }
     jobStore.create(job);
     log.info(`Job ${job.id} created: "${job.name}" (${job.data.keywords?.length ?? 0} keywords)`);
+    // Announce "pending" first: run() may mark the job "queued" straight away
+    // when the app is already running as many jobs as it is allowed to.
+    emit(getWindow(), "job:status", { id: job.id, status: "pending" });
     engine.run(job).catch((err) => {
       log.error(`Job ${job.id} unhandled error:`, err);
       emit(getWindow(), "scrape:error", err instanceof Error ? err.message : "Unknown error");
     });
-    emit(getWindow(), "job:status", { id: job.id, status: "pending" });
     return job;
   }
   // Blocked jobs waiting for their cooldown resume on their own.
@@ -347,7 +351,11 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
     for (const [id, ex] of Object.entries(patch.exporters ?? {}))
       if (!getExporter(id)) throw new Error(`Unknown exporter "${id}"`);
       else if (typeof ex?.config !== "object") throw new Error(`Invalid config for ${id}`);
+    const jobs = patch.maxConcurrentJobs;
+    if (jobs !== undefined && (!Number.isInteger(jobs) || jobs < 1 || jobs > MAX_CONCURRENT_JOBS))
+      throw new Error(`Jobs at once must be a whole number from 1 to ${MAX_CONCURRENT_JOBS}`);
     const saved = pluginSettings!.update(patch);
+    if (jobs !== undefined) engine?.setMaxConcurrent(saved.maxConcurrentJobs);
     if (patch.mcp) await applyMcpSettings();
     return saved;
   });

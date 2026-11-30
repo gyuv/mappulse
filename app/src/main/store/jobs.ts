@@ -165,7 +165,9 @@ export class JobStore {
   resetStaleJobs(): void {
     // The checkpoint (ScanStore) survives restarts, so these can be resumed.
     this.db
-      .prepare("UPDATE jobs SET status = 'interrupted' WHERE status IN ('pending', 'running')")
+      .prepare(
+        "UPDATE jobs SET status = 'interrupted' WHERE status IN ('pending', 'queued', 'running')"
+      )
       .run();
   }
 

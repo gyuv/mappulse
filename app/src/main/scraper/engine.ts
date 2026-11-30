@@ -31,6 +31,7 @@ import { fetchPlaceDetails } from "./place-job";
 import { checkProxies, pacedDelay, ProxyRotator } from "./proxy";
 import { cooldown, detectBlock } from "./resilience";
 import type { ReviewDateFilter } from "./reviews";
+import { SlotQueue } from "./slot-queue";
 import type { SelectorTelemetry } from "./telemetry";
 import { TileLog } from "./tile-log";
 import { scrapeWebsiteData, type WebsiteData } from "./website-scraper";
@@ -162,6 +163,8 @@ interface LeadItem {
 export class ScraperEngine {
   private readonly running = new Map<string, RunningJob>();
   private readonly resumeTimers = new Map<string, NodeJS.Timeout>();
+  /** At most this many jobs run at once; the rest wait their turn (default 1). */
+  private readonly slots = new SlotQueue(1);
 
   constructor(
     private readonly dataFolder: string,
@@ -178,6 +181,20 @@ export class ScraperEngine {
     return this.running.has(jobId);
   }
 
+  /** True while a job is waiting for a free slot. */
+  isQueued(jobId: string): boolean {
+    return this.slots.isWaiting(jobId);
+  }
+
+  /** How many jobs may run at the same time. */
+  setMaxConcurrent(n: unknown): void {
+    this.slots.setConcurrency(n);
+  }
+
+  get maxConcurrent(): number {
+    return this.slots.concurrency;
+  }
+
   /** Stop a running job but keep everything for Resume. */
   pause(jobId: string): void {
     log.info(`Job ${jobId}: pause requested`);
@@ -191,6 +208,13 @@ export class ScraperEngine {
   }
 
   private stop(jobId: string, reason: StopReason): void {
+    // A job still waiting for a slot has nothing to abort: take it out of the line.
+    if (this.slots.remove(jobId)) {
+      log.info(`Job ${jobId}: ${reason} while queued`);
+      this.emitStatus(jobId, reason === "cancel" ? "cancelled" : "paused");
+      if (reason === "cancel") this.emit("job:cancelled", jobId);
+      return;
+    }
     const r = this.running.get(jobId);
     if (!r) return;
     r.stopReason = reason;
@@ -200,7 +224,7 @@ export class ScraperEngine {
   /** Continue a paused / interrupted / failed / cancelled job from its checkpoint. */
   resume(jobId: string): boolean {
     this.clearResumeTimer(jobId);
-    if (this.running.has(jobId) || !this.jobStore) return false;
+    if (this.running.has(jobId) || this.slots.isWaiting(jobId) || !this.jobStore) return false;
     const job = this.jobStore.get(jobId);
     if (!job || job.status === "completed") return false;
     void this.run(job, { resume: true });
@@ -239,8 +263,29 @@ export class ScraperEngine {
 
   /**
    * Run (or resume) a job. Runs asynchronously; never throws to the caller.
+   *
+   * Only `maxConcurrent` jobs run at once. Any further job is marked "queued"
+   * and starts when a running one finishes, pauses or is cancelled, so every
+   * path that starts a job (a new scan, Resume, an auto-resume after a block)
+   * obeys the same limit.
    */
   async run(job: JobRecord, opts: { resume?: boolean } = {}): Promise<void> {
+    const jobId = job.id;
+    if (this.running.has(jobId) || this.slots.isWaiting(jobId)) return;
+    if (this.slots.wouldWait()) {
+      log.info(`Job ${jobId}: queued (${this.slots.concurrency} at a time)`);
+      this.emitStatus(jobId, "queued");
+    }
+    const granted = await this.slots.acquire(jobId);
+    if (!granted) return; // paused or cancelled while it waited
+    try {
+      await this.runNow(job, opts);
+    } finally {
+      this.slots.release();
+    }
+  }
+
+  private async runNow(job: JobRecord, opts: { resume?: boolean } = {}): Promise<void> {
     const jobId = job.id;
     const data = job.data;
     const resume = !!opts.resume;

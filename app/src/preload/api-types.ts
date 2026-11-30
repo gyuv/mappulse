@@ -191,6 +191,8 @@ export interface PluginSettings {
   searchTransport: "api" | "page" | "impit";
   exporters: Record<string, { config: ExporterConfig; autoOnComplete: boolean }>;
   mcp: { enabled: boolean; port: number; token: string; allowControl: boolean };
+  /** How many scans run at the same time (1 to 8); the rest wait in line. */
+  maxConcurrentJobs: number;
 }
 
 /**

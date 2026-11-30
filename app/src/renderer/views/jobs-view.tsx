@@ -39,11 +39,13 @@ export function StatusBadge({ status }: { status: string }) {
       ? "success"
       : status === "running" || status === "pending"
         ? "default"
-        : status === "failed" || status === "error"
-          ? "destructive"
-          : status === "paused" || status === "interrupted"
-            ? "warning"
-            : "outline";
+        : status === "queued"
+          ? "secondary"
+          : status === "failed" || status === "error"
+            ? "destructive"
+            : status === "paused" || status === "interrupted"
+              ? "warning"
+              : "outline";
   return <Badge variant={variant}>{status}</Badge>;
 }
 
