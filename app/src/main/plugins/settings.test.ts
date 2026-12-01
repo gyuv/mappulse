@@ -18,6 +18,25 @@ function tmpFile(): string {
 }
 
 describe("PluginSettingsStore", () => {
+  it("runs one scan at a time by default and keeps the setting between saves", () => {
+    const file = tmpFile();
+    const store = new PluginSettingsStore(file, rot);
+    expect(store.getPublic().maxConcurrentJobs).toBe(1);
+
+    store.update({ maxConcurrentJobs: 3 });
+    // An unrelated save must not reset it.
+    store.update({ searchTransport: "impit" });
+    expect(new PluginSettingsStore(file, rot).getPublic().maxConcurrentJobs).toBe(3);
+  });
+
+  it("clamps jobs at once to a whole number from 1 to 8", () => {
+    const store = new PluginSettingsStore(tmpFile(), rot);
+    store.update({ maxConcurrentJobs: 0 });
+    expect(store.getPublic().maxConcurrentJobs).toBe(1);
+    store.update({ maxConcurrentJobs: 50 });
+    expect(store.getPublic().maxConcurrentJobs).toBe(8);
+  });
+
   it("encrypts secrets at rest, masks them for the renderer and keeps them on a masked save", () => {
     const file = tmpFile();
     const store = new PluginSettingsStore(file, rot);

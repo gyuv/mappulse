@@ -6,6 +6,16 @@ export type { ApiInterface };
 
 const api: ApiInterface = {
   startScrape: (req) => ipcRenderer.invoke("scrape:start", req),
+  searchBoundary: (query) => ipcRenderer.invoke("campaign:boundary", query),
+  planCampaign: (area, opts) => ipcRenderer.invoke("campaign:plan", area, opts),
+  createCampaignFromArea: (req) => ipcRenderer.invoke("campaign:createFromArea", req),
+  getCampaignDetails: (id) => ipcRenderer.invoke("campaign:details", id),
+  exportCampaign: (id) => ipcRenderer.invoke("campaign:export", id),
+  createCampaign: (req) => ipcRenderer.invoke("campaign:create", req),
+  listCampaigns: () => ipcRenderer.invoke("campaign:list"),
+  pauseCampaign: (id) => ipcRenderer.invoke("campaign:pause", id),
+  resumeCampaign: (id) => ipcRenderer.invoke("campaign:resume", id),
+  cancelCampaign: (id) => ipcRenderer.invoke("campaign:cancel", id),
   getJobs: () => ipcRenderer.invoke("scrape:jobs"),
   deleteJob: (id) => ipcRenderer.invoke("scrape:delete", id),
   cancelJob: (id) => ipcRenderer.invoke("scrape:cancel", id),

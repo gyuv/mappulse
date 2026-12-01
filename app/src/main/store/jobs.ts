@@ -27,6 +27,13 @@ export interface JobData {
   resume_at?: string | null;
   /** Last error message for failed jobs. */
   error?: string | null;
+  /** Set on every job that belongs to a campaign (one big area scanned in chunks). */
+  campaign_id?: string;
+  campaign_name?: string;
+  /** This job's chunk of the campaign area, e.g. "Al-Kharj, north". */
+  campaign_chunk?: string;
+  /** Position of the chunk in the campaign; sets the order they run in. */
+  campaign_index?: number;
 }
 
 export interface JobRecord {
@@ -165,7 +172,9 @@ export class JobStore {
   resetStaleJobs(): void {
     // The checkpoint (ScanStore) survives restarts, so these can be resumed.
     this.db
-      .prepare("UPDATE jobs SET status = 'interrupted' WHERE status IN ('pending', 'running')")
+      .prepare(
+        "UPDATE jobs SET status = 'interrupted' WHERE status IN ('pending', 'queued', 'running')"
+      )
       .run();
   }
 

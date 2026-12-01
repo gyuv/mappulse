@@ -31,6 +31,7 @@ import { fetchPlaceDetails } from "./place-job";
 import { checkProxies, pacedDelay, ProxyRotator } from "./proxy";
 import { cooldown, detectBlock } from "./resilience";
 import type { ReviewDateFilter } from "./reviews";
+import { SlotQueue } from "./slot-queue";
 import type { SelectorTelemetry } from "./telemetry";
 import { TileLog } from "./tile-log";
 import { scrapeWebsiteData, type WebsiteData } from "./website-scraper";
@@ -41,7 +42,7 @@ import type { PluginSettings } from "../plugins/settings";
 import type { BrowserEnginePlugin, EngineBrowser, HttpSession } from "../plugins/types";
 import type { JobRecord, JobStore } from "../store/jobs";
 import type { ReviewStore } from "../store/reviews";
-import type { ScanStore } from "../store/scan-store";
+import { placeKey, type ScanStore } from "../store/scan-store";
 
 export { BlockedError } from "./grid-scan";
 
@@ -162,6 +163,8 @@ interface LeadItem {
 export class ScraperEngine {
   private readonly running = new Map<string, RunningJob>();
   private readonly resumeTimers = new Map<string, NodeJS.Timeout>();
+  /** At most this many jobs run at once; the rest wait their turn (default 1). */
+  private readonly slots = new SlotQueue(1);
 
   constructor(
     private readonly dataFolder: string,
@@ -174,8 +177,47 @@ export class ScraperEngine {
     private readonly pluginSettings: () => PluginSettings | null = () => null
   ) {}
 
+  /** Other jobs of the same campaign, cached: a campaign's chunks do not change once created. */
+  private readonly campaignSiblings = new Map<string, string[]>();
+
+  private siblingJobs(jobId: string): string[] {
+    const campaignId = this.jobStore?.get(jobId)?.data.campaign_id;
+    if (!campaignId || !this.jobStore) return [];
+    let ids = this.campaignSiblings.get(campaignId);
+    if (!ids) {
+      ids = this.jobStore
+        .all()
+        .filter((j) => j.data.campaign_id === campaignId)
+        .map((j) => j.id);
+      this.campaignSiblings.set(campaignId, ids);
+    }
+    return ids.filter((id) => id !== jobId);
+  }
+
+  /** What another chunk already learned about this business, if anything. */
+  private sharedEnrichment(jobId: string, entry: Entry): Entry | null {
+    if (!this.scanStore) return null;
+    const siblings = this.siblingJobs(jobId);
+    if (siblings.length === 0) return null;
+    return this.scanStore.enrichedElsewhere(placeKey(entry), siblings);
+  }
+
   isRunning(jobId: string): boolean {
     return this.running.has(jobId);
+  }
+
+  /** True while a job is waiting for a free slot. */
+  isQueued(jobId: string): boolean {
+    return this.slots.isWaiting(jobId);
+  }
+
+  /** How many jobs may run at the same time. */
+  setMaxConcurrent(n: unknown): void {
+    this.slots.setConcurrency(n);
+  }
+
+  get maxConcurrent(): number {
+    return this.slots.concurrency;
   }
 
   /** Stop a running job but keep everything for Resume. */
@@ -191,6 +233,13 @@ export class ScraperEngine {
   }
 
   private stop(jobId: string, reason: StopReason): void {
+    // A job still waiting for a slot has nothing to abort: take it out of the line.
+    if (this.slots.remove(jobId)) {
+      log.info(`Job ${jobId}: ${reason} while queued`);
+      this.emitStatus(jobId, reason === "cancel" ? "cancelled" : "paused");
+      if (reason === "cancel") this.emit("job:cancelled", jobId);
+      return;
+    }
     const r = this.running.get(jobId);
     if (!r) return;
     r.stopReason = reason;
@@ -200,7 +249,7 @@ export class ScraperEngine {
   /** Continue a paused / interrupted / failed / cancelled job from its checkpoint. */
   resume(jobId: string): boolean {
     this.clearResumeTimer(jobId);
-    if (this.running.has(jobId) || !this.jobStore) return false;
+    if (this.running.has(jobId) || this.slots.isWaiting(jobId) || !this.jobStore) return false;
     const job = this.jobStore.get(jobId);
     if (!job || job.status === "completed") return false;
     void this.run(job, { resume: true });
@@ -239,8 +288,29 @@ export class ScraperEngine {
 
   /**
    * Run (or resume) a job. Runs asynchronously; never throws to the caller.
+   *
+   * Only `maxConcurrent` jobs run at once. Any further job is marked "queued"
+   * and starts when a running one finishes, pauses or is cancelled, so every
+   * path that starts a job (a new scan, Resume, an auto-resume after a block)
+   * obeys the same limit.
    */
   async run(job: JobRecord, opts: { resume?: boolean } = {}): Promise<void> {
+    const jobId = job.id;
+    if (this.running.has(jobId) || this.slots.isWaiting(jobId)) return;
+    if (this.slots.wouldWait()) {
+      log.info(`Job ${jobId}: queued (${this.slots.concurrency} at a time)`);
+      this.emitStatus(jobId, "queued");
+    }
+    const granted = await this.slots.acquire(jobId);
+    if (!granted) return; // paused or cancelled while it waited
+    try {
+      await this.runNow(job, opts);
+    } finally {
+      this.slots.release();
+    }
+  }
+
+  private async runNow(job: JobRecord, opts: { resume?: boolean } = {}): Promise<void> {
     const jobId = job.id;
     const data = job.data;
     const resume = !!opts.resume;
@@ -721,7 +791,17 @@ export class ScraperEngine {
     }
 
     let method: "http" | "browser" | "none" = "none";
-    if (o.enrich && entry.webSite && !o.signal.aborted) {
+    // Another chunk of the same campaign may already have looked this business
+    // up. Reuse its emails and phones instead of visiting the website again.
+    const shared = o.enrich && entry.webSite ? this.sharedEnrichment(o.jobId, entry) : null;
+    if (shared) {
+      entry.emails = shared.emails;
+      entry.websitePhones = shared.websitePhones;
+      entry.socials = shared.socials;
+      entry.websiteDescription = shared.websiteDescription;
+      entry.people = shared.people;
+      entry.phoneType = shared.phoneType;
+    } else if (o.enrich && entry.webSite && !o.signal.aborted) {
       const http = await abortable(
         enrichWebsiteHttp(entry.webSite, {
           skipSubpages: o.fastMode,

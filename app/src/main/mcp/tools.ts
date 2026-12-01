@@ -14,6 +14,13 @@ import { leadSource, runExport } from "../plugins/export-runner";
 import { toLead } from "../plugins/lead";
 import { getExporter, listPlugins } from "../plugins/registry";
 import type { ExporterConfig } from "../plugins/types";
+import type {
+  AreaCampaignRequest,
+  CampaignCoverage,
+  CampaignRequest,
+  CampaignSummary,
+} from "../campaign-service";
+import type { ChunkPlan } from "../campaign-planner";
 import { STRATEGIES, STRATEGY_ORDER, type Strategy } from "../scraper/strategy";
 import type { JobRecord } from "../store/jobs";
 import type { JobSummary, PlaceQuery } from "../store/scan-store";
@@ -30,12 +37,40 @@ export interface McpBackend {
   /** Where file exports go when the agent gives no path. */
   exportDir: string;
   exporterConfig(id: string): ExporterConfig;
+  /** Look up the outlines of a place by name (OpenStreetMap). Injected so tests stay offline. */
+  boundary?(
+    query: string
+  ): Promise<Array<{ label: string; geojson: unknown; areaKm2: number; kind: string }>>;
+  /** Campaigns (one big area scanned as several jobs); read-only view. */
+  campaigns?: {
+    list(): CampaignSummary[];
+    get(id: string): (CampaignSummary & { children: JobRecord[] }) | null;
+    coverage(id: string): CampaignCoverage | null;
+    /** Plan the chunks for an outline without starting anything. */
+    plan(area: unknown, opts: { strategy?: string; targetTiles?: number }): ChunkPlan;
+    /** Write the merged, de-duplicated leads to a CSV; returns the path and counts. */
+    exportCsv(
+      id: string,
+      filePath?: string
+    ): { path: string; count: number; duplicatesRemoved: number; outsideArea: number };
+  };
   /** Present only when the app is running and control is allowed. */
   control?: {
     start(request: Record<string, unknown>): JobRecord;
     pause(id: string): void;
     resume(id: string): boolean;
     cancel(id: string): void;
+    campaign?: {
+      start(request: CampaignRequest): { campaignId: string; jobs: JobRecord[] };
+      startFromArea(req: AreaCampaignRequest): {
+        campaignId: string;
+        jobs: JobRecord[];
+        plan: ChunkPlan;
+      };
+      pause(id: string): number;
+      resume(id: string): number;
+      cancel(id: string): number;
+    };
   };
   /** Resolve "Dubai Marina" → coordinates. Injected so tests stay offline. */
   geocode?(query: string): Promise<{ lat: number; lon: number; label: string } | null>;
@@ -102,7 +137,9 @@ export function createMcpServer(b: McpBackend): McpServer {
         "Lead lists scraped from Google Maps by the user's desktop app. Use list_jobs to see scans, " +
         "query_leads to filter leads (has_email, min_rating, category, text), export_leads to send them " +
         "to CSV/JSON/Google Sheets/HubSpot/webhook. start_scan runs a new scan when the app is open; scans " +
-        "take minutes — poll get_job for progress instead of waiting.",
+        "take minutes — poll get_job for progress instead of waiting. For a large area (a city or province) " +
+        "use a campaign: start_campaign splits it into chunks that run as separate scans, one after " +
+        "another, and get_campaign shows all of them together.",
     }
   );
 
@@ -284,6 +321,129 @@ export function createMcpServer(b: McpBackend): McpServer {
     })
   );
 
+  if (b.campaigns) {
+    const campaigns = b.campaigns;
+    const campaignView = (c: CampaignSummary) => ({
+      id: c.id,
+      name: c.name,
+      created: c.created,
+      status: c.status,
+      jobs: c.jobs,
+      tiles: { total: c.tilesTotal, done: c.tilesDone },
+      leads: c.leads,
+      withEmail: c.withEmail,
+      withPhone: c.withPhone,
+    });
+    server.registerTool(
+      "list_campaigns",
+      {
+        title: "List campaigns",
+        description:
+          "Campaigns (one big area scanned as several jobs), newest first, with combined progress.",
+        inputSchema: {},
+        annotations: { readOnlyHint: true },
+      },
+      guard(() => json(campaigns.list().map(campaignView)))
+    );
+    server.registerTool(
+      "get_campaign",
+      {
+        title: "Get a campaign",
+        description:
+          "One campaign with every chunk's job: status, tiles and leads. Use the job ids with get_job, query_leads and export_leads.",
+        inputSchema: { campaign_id: z.string() },
+        annotations: { readOnlyHint: true },
+      },
+      guard(({ campaign_id }) => {
+        const c = campaigns.get(campaign_id);
+        if (!c) throw new Error(`No campaign with id ${campaign_id}. Call list_campaigns.`);
+        return json({
+          ...campaignView(c),
+          chunks: c.children.map((j) => ({
+            chunk: j.data.campaign_chunk ?? j.name,
+            ...jobView(j, b.places.summary(j.id)),
+          })),
+        });
+      })
+    );
+  }
+
+  if (b.campaigns && b.boundary) {
+    const campaigns = b.campaigns;
+    const boundary = (query: string) => b.boundary!(query);
+    server.registerTool(
+      "plan_campaign",
+      {
+        title: "Plan a campaign for a place",
+        description:
+          "Look up a place by name (a city, province or district), cover its outline with chunks and report how many chunks, how many tile searches and roughly how long it would take, without starting anything. Use this before start_campaign. If the first match is wrong, set pick to another index from the alternatives.",
+        inputSchema: {
+          place: z.string().min(2).describe("e.g. 'Riyadh' or 'Al-Kharj, Saudi Arabia'"),
+          pick: z.number().int().min(0).max(5).default(0),
+          strategy: z.enum(STRATEGY_ORDER as [Strategy, ...Strategy[]]).default("standard"),
+          target_tiles_per_chunk: z.number().int().min(20).max(1500).default(400),
+        },
+        annotations: { readOnlyHint: true, openWorldHint: true },
+      },
+      guard(async (a) => {
+        const found = await boundary(a.place);
+        const chosen = found[a.pick];
+        if (!chosen)
+          throw new Error(
+            found.length === 0
+              ? `No outline found for "${a.place}". Try a more specific name, or pass chunks to start_campaign.`
+              : `Pick must be 0 to ${found.length - 1}.`
+          );
+        const plan = campaigns.plan(chosen.geojson, {
+          strategy: a.strategy,
+          targetTiles: a.target_tiles_per_chunk,
+        });
+        return json({
+          area: { label: chosen.label, kind: chosen.kind, areaKm2: chosen.areaKm2 },
+          alternatives: found.map((f, i) => ({ pick: i, label: f.label, areaKm2: f.areaKm2 })),
+          plan: {
+            chunks: plan.chunkCount,
+            chunkRadiusKm: Number((plan.radiusM / 1000).toFixed(1)),
+            tileSearches: plan.totalTiles,
+            estimatedHours: Number((plan.estimatedMinutes / 60).toFixed(1)),
+            tooMany: plan.tooMany,
+            warnings: plan.warnings,
+          },
+        });
+      })
+    );
+    server.registerTool(
+      "campaign_coverage",
+      {
+        title: "How completely a campaign covered its area",
+        description:
+          "Tiles planned, finished and unfinished across every chunk, plus the full tiles that were never split finer (businesses may hide there). percentFinished is the share of planned tiles that finished; complete means every chunk finished with no unfinished tile.",
+        inputSchema: { campaign_id: z.string() },
+        annotations: { readOnlyHint: true },
+      },
+      guard(({ campaign_id }) => {
+        const c = campaigns.coverage(campaign_id);
+        if (!c) throw new Error(`No campaign with id ${campaign_id}. Call list_campaigns.`);
+        return json(c);
+      })
+    );
+    server.registerTool(
+      "export_campaign",
+      {
+        title: "Export a campaign to one CSV",
+        description:
+          "Every business found by any chunk, each once, only those inside the area outline, with a campaign_chunk column. Writes a CSV (to the exports folder unless a path is given) and returns its path and counts.",
+        inputSchema: { campaign_id: z.string(), path: z.string().optional() },
+        annotations: { readOnlyHint: false },
+      },
+      guard(({ campaign_id, path: out }) => {
+        if (!campaigns.get(campaign_id))
+          throw new Error(`No campaign with id ${campaign_id}. Call list_campaigns.`);
+        return json(campaigns.exportCsv(campaign_id, out));
+      })
+    );
+  }
+
   if (b.control) {
     const control = b.control;
     server.registerTool(
@@ -385,6 +545,124 @@ export function createMcpServer(b: McpBackend): McpServer {
           return json({ jobId: job_id, ok: true });
         })
       );
+    }
+
+    const cc = control.campaign;
+    if (cc) {
+      server.registerTool(
+        "start_campaign",
+        {
+          title: "Start a campaign",
+          description:
+            "Scan a large area as several chunks that run one after another (the app's 'Scans at once' setting), so a long list does not overload the computer. Give EITHER place (the app looks up the outline and covers it with chunks; run plan_campaign first to see the size) OR chunks (circles you chose: centre + radius up to 50 km, overlap is fine). Returns the campaign id: follow it with get_campaign and campaign_coverage, collect it with export_campaign.",
+          inputSchema: {
+            name: z.string().min(1).max(150).describe("e.g. 'Riyadh Province IT companies'"),
+            keywords: z.array(z.string().min(1)).min(1).max(50),
+            place: z.string().min(2).optional(),
+            pick: z.number().int().min(0).max(5).default(0),
+            target_tiles_per_chunk: z.number().int().min(20).max(1500).default(400),
+            chunks: z
+              .array(
+                z.object({
+                  label: z.string().min(1).max(100).describe("e.g. 'Al-Kharj'"),
+                  lat: z.number().min(-90).max(90),
+                  lon: z.number().min(-180).max(180),
+                  radius_m: z.number().min(100).max(50_000),
+                })
+              )
+              .min(1)
+              .max(200)
+              .optional(),
+            strategy: z.enum(STRATEGY_ORDER as [Strategy, ...Strategy[]]).default("standard"),
+            language: z.string().min(2).max(10).default("en"),
+            find_emails: z.boolean().default(true),
+            max_minutes_per_chunk: z
+              .number()
+              .int()
+              .min(3)
+              .max(24 * 60)
+              .default(120),
+          },
+          annotations: { readOnlyHint: false, openWorldHint: true },
+        },
+        guard(async (a) => {
+          if (!!a.place === !!a.chunks)
+            throw new Error("Give either place or chunks, not both and not neither.");
+          const common = {
+            name: a.name,
+            keywords: a.keywords,
+            strategy: a.strategy,
+            lang: a.language,
+            email: a.find_emails,
+            max_minutes: a.max_minutes_per_chunk,
+          };
+          if (a.chunks) {
+            const r = cc.start({ ...common, chunks: a.chunks });
+            return json({
+              campaignId: r.campaignId,
+              chunks: r.jobs.length,
+              jobs: r.jobs.map((j) => ({ jobId: j.id, chunk: j.data.campaign_chunk })),
+              status: "started",
+            });
+          }
+          if (!b.boundary) throw new Error("Looking up places is not available here; pass chunks.");
+          const found = await b.boundary(a.place!);
+          const chosen = found[a.pick];
+          if (!chosen)
+            throw new Error(
+              found.length === 0
+                ? `No outline found for "${a.place}". Try a more specific name, or pass chunks.`
+                : `Pick must be 0 to ${found.length - 1}.`
+            );
+          const r = cc.startFromArea({
+            ...common,
+            area: chosen.geojson,
+            targetTiles: a.target_tiles_per_chunk,
+          });
+          return json({
+            campaignId: r.campaignId,
+            area: { label: chosen.label, areaKm2: chosen.areaKm2 },
+            chunks: r.jobs.length,
+            tileSearches: r.plan.totalTiles,
+            estimatedHours: Number((r.plan.estimatedMinutes / 60).toFixed(1)),
+            warnings: r.plan.warnings,
+            jobs: r.jobs.map((j) => ({ jobId: j.id, chunk: j.data.campaign_chunk })),
+            status: "started",
+          });
+        })
+      );
+      for (const [name, title, act] of [
+        [
+          "pause_campaign",
+          "Pause every running or waiting chunk of a campaign",
+          (id: string) => cc.pause(id),
+        ],
+        [
+          "resume_campaign",
+          "Resume every stopped chunk of a campaign",
+          (id: string) => cc.resume(id),
+        ],
+        [
+          "cancel_campaign",
+          "Stop every unfinished chunk of a campaign for good (leads found so far are kept)",
+          (id: string) => cc.cancel(id),
+        ],
+      ] as const) {
+        server.registerTool(
+          name,
+          {
+            title,
+            description: title,
+            inputSchema: { campaign_id: z.string() },
+            annotations: { readOnlyHint: false, destructiveHint: name === "cancel_campaign" },
+          },
+          guard(({ campaign_id }) => {
+            if (!b.campaigns?.get(campaign_id))
+              throw new Error(`No campaign with id ${campaign_id}. Call list_campaigns.`);
+            return json({ campaignId: campaign_id, chunksAffected: act(campaign_id) });
+          })
+        );
+      }
     }
   }
 

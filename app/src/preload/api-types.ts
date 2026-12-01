@@ -29,6 +29,13 @@ export interface JobData {
   error?: string;
   place_pages?: boolean;
   search_transport?: "api" | "page" | "impit";
+  /** Set on every job that belongs to a campaign (one big area scanned in chunks). */
+  campaign_id?: string;
+  campaign_name?: string;
+  /** This job's chunk of the campaign area. */
+  campaign_chunk?: string;
+  /** Position of the chunk in the campaign; sets the order they run in. */
+  campaign_index?: number;
 }
 
 export interface Job {
@@ -191,6 +198,8 @@ export interface PluginSettings {
   searchTransport: "api" | "page" | "impit";
   exporters: Record<string, { config: ExporterConfig; autoOnComplete: boolean }>;
   mcp: { enabled: boolean; port: number; token: string; allowControl: boolean };
+  /** How many scans run at the same time (1 to 8); the rest wait in line. */
+  maxConcurrentJobs: number;
 }
 
 /**
@@ -245,9 +254,136 @@ export interface DetectorReport {
   localOk: boolean;
 }
 
+export interface CampaignChunk {
+  label: string;
+  lat: number;
+  lon: number;
+  radius_m: number;
+}
+
+export interface CampaignRequest {
+  name: string;
+  keywords: string[];
+  strategy?: "quick" | "standard" | "detailed" | "deep";
+  lang?: string;
+  email?: boolean;
+  max_minutes?: number;
+  chunks: CampaignChunk[];
+}
+
+export interface CampaignSummary {
+  id: string;
+  name: string;
+  created: string;
+  status: "running" | "paused" | "completed" | "failed" | "cancelled";
+  /** Jobs by status, plus the total. */
+  jobs: { total: number } & Record<string, number>;
+  tilesTotal: number;
+  tilesDone: number;
+  leads: number;
+  withEmail: number;
+  withPhone: number;
+}
+
+export interface GeoJsonOutline {
+  type: "MultiPolygon";
+  coordinates: number[][][][];
+}
+
+export interface BoundingBoxInfo {
+  minLat: number;
+  minLon: number;
+  maxLat: number;
+  maxLon: number;
+}
+
+/** A place's outline found by name, to preview on the map. */
+export interface BoundaryCandidate {
+  label: string;
+  kind: string;
+  geojson: GeoJsonOutline;
+  bounds: BoundingBoxInfo;
+  areaKm2: number;
+}
+
+/** The chunks planned for an outline, before anything starts. */
+export interface CampaignPlanInfo {
+  strategy: string;
+  areaKm2: number;
+  radiusM: number;
+  chunkCount: number;
+  /** Empty when the area needs more chunks than allowed (tooMany). */
+  chunks: CampaignChunk[];
+  tooMany: boolean;
+  totalTiles: number;
+  estimatedMinutes: number;
+  warnings: string[];
+  areaGeoJson: GeoJsonOutline;
+  bounds: BoundingBoxInfo;
+}
+
+export interface AreaCampaignRequest {
+  name: string;
+  keywords: string[];
+  /** A GeoJSON outline (Polygon, MultiPolygon, Feature or FeatureCollection). */
+  area: unknown;
+  strategy?: "quick" | "standard" | "detailed" | "deep";
+  /** Aim for about this many tile searches per chunk. */
+  targetTiles?: number;
+  lang?: string;
+  email?: boolean;
+  max_minutes?: number;
+}
+
+export interface CampaignCoverageInfo {
+  tilesPlanned: number;
+  tilesFinished: number;
+  tilesUnfinished: number;
+  /** Full tiles never split finer: businesses may hide there. */
+  tilesAtCap: number;
+  percentFinished: number;
+  complete: boolean;
+}
+
+export interface CampaignDetailsInfo {
+  summary: CampaignSummary;
+  areaGeoJson: GeoJsonOutline | null;
+  chunks: Array<{
+    jobId: string;
+    label: string;
+    lat: number;
+    lon: number;
+    radius_m: number;
+    status: string;
+  }>;
+  coverage: CampaignCoverageInfo | null;
+}
+
 /** The API the preload script exposes as `window.api`. */
 export interface ApiInterface {
+  searchBoundary(query: string): Promise<BoundaryCandidate[]>;
+  planCampaign(
+    area: unknown,
+    opts?: { strategy?: string; targetTiles?: number }
+  ): Promise<CampaignPlanInfo>;
+  createCampaignFromArea(
+    req: AreaCampaignRequest
+  ): Promise<{ campaignId: string; jobs: Job[]; plan: CampaignPlanInfo }>;
+  getCampaignDetails(id: string): Promise<CampaignDetailsInfo | null>;
+  /** Asks where to save; null when cancelled. */
+  exportCampaign(id: string): Promise<{
+    path: string;
+    count: number;
+    duplicatesRemoved: number;
+    outsideArea: number;
+  } | null>;
   startScrape(req: ScrapeRequest): Promise<Job>;
+  createCampaign(req: CampaignRequest): Promise<{ campaignId: string; jobs: Job[] }>;
+  listCampaigns(): Promise<CampaignSummary[]>;
+  /** Each returns how many chunks it acted on. */
+  pauseCampaign(id: string): Promise<number>;
+  resumeCampaign(id: string): Promise<number>;
+  cancelCampaign(id: string): Promise<number>;
   getJobs(): Promise<Job[]>;
   deleteJob(id: string): Promise<void>;
   cancelJob(id: string): Promise<void>;

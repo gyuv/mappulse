@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AppSidebar } from "@/components/app-sidebar";
 import { useGlobalEvents } from "@/hooks/use-wails-events";
 import type { View } from "@/lib/navigation";
+import { CampaignsView } from "@/views/campaigns-view";
 import { DashboardView } from "@/views/dashboard-view";
 import { JobsView } from "@/views/jobs-view";
 import { MapView } from "@/views/map-view";
@@ -22,6 +23,7 @@ function Shell() {
       <main className="min-w-0 flex-1 overflow-hidden">
         {view === "dashboard" && <DashboardView onNavigate={setView} />}
         {view === "map" && <MapView onNavigate={setView} />}
+        {view === "campaigns" && <CampaignsView />}
         {view === "jobs" && <JobsView onNavigate={setView} />}
         {view === "settings" && <SettingsView />}
       </main>

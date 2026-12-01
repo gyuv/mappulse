@@ -41,6 +41,54 @@ export const ScrapeStartSchema = z.object({
 
 export type ScrapeStartInput = z.infer<typeof ScrapeStartSchema>;
 
+// ─── Campaigns ──────────────────────────────────────────────────────────────
+
+export const CampaignStartSchema = z.object({
+  name: z.string().trim().min(1, "Give the campaign a name").max(150),
+  keywords: z.array(z.string().max(200)).min(1, "At least one keyword is required").max(50),
+  strategy: z.enum(["quick", "standard", "detailed", "deep"]).default("standard"),
+  lang: z.string().min(2).max(10).default("en"),
+  email: z.boolean().default(true),
+  max_minutes: z
+    .number()
+    .int()
+    .min(3)
+    .max(24 * 60)
+    .default(120),
+  chunks: z
+    .array(
+      z.object({
+        label: z.string().max(100),
+        lat: z.number(),
+        lon: z.number(),
+        radius_m: z.number(),
+      })
+    )
+    .min(1, "A campaign needs at least one chunk")
+    .max(200, "A campaign can have at most 200 chunks"),
+});
+
+export type CampaignStartInput = z.infer<typeof CampaignStartSchema>;
+
+export const AreaCampaignStartSchema = z.object({
+  name: z.string().trim().min(1, "Give the campaign a name").max(150),
+  keywords: z.array(z.string().max(200)).min(1, "At least one keyword is required").max(50),
+  /** GeoJSON outline; checked in depth by parseArea. */
+  area: z.unknown().refine((v) => v !== undefined && v !== null, "Choose an area first"),
+  strategy: z.enum(["quick", "standard", "detailed", "deep"]).default("standard"),
+  targetTiles: z.number().int().min(20).max(1500).optional(),
+  lang: z.string().min(2).max(10).default("en"),
+  email: z.boolean().default(true),
+  max_minutes: z
+    .number()
+    .int()
+    .min(3)
+    .max(24 * 60)
+    .default(120),
+});
+
+export type AreaCampaignStartInput = z.infer<typeof AreaCampaignStartSchema>;
+
 // ─── Job operations ─────────────────────────────────────────────────────────
 
 export const JobIdSchema = z.string().uuid("Invalid job ID");

@@ -1,6 +1,7 @@
 import {
   ClipboardList,
   LayoutDashboard,
+  Layers,
   Map as MapIcon,
   PanelLeftClose,
   PanelLeftOpen,
@@ -16,6 +17,7 @@ import { cn } from "@/lib/utils";
 const NAV_ITEMS: { view: View; label: string; icon: typeof MapIcon }[] = [
   { view: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { view: "map", label: "New Scrape", icon: MapIcon },
+  { view: "campaigns", label: "Campaigns", icon: Layers },
   { view: "jobs", label: "Jobs", icon: ClipboardList },
   { view: "settings", label: "Settings", icon: Settings },
 ];

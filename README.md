@@ -72,9 +72,13 @@ Start small: one keyword and a 1 to 3 km radius, and watch the tile map. Google 
 
 Name, category, phone, website, **emails found on the business's own site**, full address and coordinates, rating and review count, opening hours, social links, and a link back to Google Maps: 30+ fields in all. The full list is in [Features](docs/FEATURES.md).
 
+## Scan a whole city
+
+To cover a city or a larger area, open **Campaigns**. Type a place, check its outline on the map, and the app splits it into chunks that run one after another. You see the chunk count and a time estimate before anything starts, follow every chunk on one map, and export one CSV with each business once. [How campaigns work](docs/CAMPAIGNS_PLAN.md).
+
 ## For AI agents
 
-The app can serve [MCP](https://modelcontextprotocol.io) on your own computer, so an agent such as Claude Code can find and filter leads, export them, and start, pause or stop scans. It is off until you turn it on in **Settings → Plugins → AI agents**, which also copies the connection command with your token.
+The app can serve [MCP](https://modelcontextprotocol.io) on your own computer, so an agent such as Claude Code can find and filter leads, export them, and start, pause or stop scans, including whole-city campaigns. It is off until you turn it on in **Settings → Plugins → AI agents**, which also copies the connection command with your token.
 
 ## Build it yourself
 

@@ -9,6 +9,7 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
+import { clampConcurrency } from "../scraper/slot-queue";
 import { EXPORTERS } from "./registry";
 import type { ExporterConfig } from "./types";
 
@@ -43,6 +44,12 @@ export interface PluginSettings {
   searchTransport: SearchTransportSetting;
   exporters: Record<string, ExporterSettings>;
   mcp: McpSettings;
+  /**
+   * How many scans may run at the same time (1 to 8). The rest wait in line.
+   * Each scan drives its own browser, so more at once means a heavier load
+   * and an earlier push-back from Google.
+   */
+  maxConcurrentJobs: number;
 }
 
 export interface Cipher {
@@ -62,6 +69,7 @@ export function defaultSettings(): PluginSettings {
     searchTransport: "api",
     exporters: {},
     mcp: { enabled: false, port: 7823, token: newToken(), allowControl: true },
+    maxConcurrentJobs: 1,
   };
 }
 
@@ -123,6 +131,7 @@ export class PluginSettingsStore {
       ...raw,
       mcp: { ...base.mcp, ...raw.mcp },
       exporters: raw.exporters ?? {},
+      maxConcurrentJobs: clampConcurrency(raw.maxConcurrentJobs),
     };
     const fresh = !raw.mcp?.token || raw.mcp.token.startsWith(ENC);
     if (fresh) s.mcp.token = newToken();
@@ -181,6 +190,7 @@ export class PluginSettingsStore {
       ...patch,
       mcp: { ...cur.mcp, ...patch.mcp, token: cur.mcp.token },
       exporters: { ...cur.exporters },
+      maxConcurrentJobs: clampConcurrency(patch.maxConcurrentJobs ?? cur.maxConcurrentJobs),
     };
     for (const [id, ex] of Object.entries(patch.exporters ?? {})) {
       const prev = cur.exporters[id]?.config ?? {};
