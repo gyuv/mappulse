@@ -7,10 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [2.4.0] - 2026-11-29
+## [2.4.1] - 2026-12-01
 
 ### Added
 - **Group jobs as a campaign** — Tick jobs in the Jobs list and group them into a campaign (shown, paused, resumed and exported together); Ungroup takes them apart again. Nothing is started or stopped, and the jobs and leads are kept
+
+### Notes
+- Early test builds of 2.4.0 were installed from before Campaigns and the "Scans at once" setting existed, so the updater saw nothing newer. If you cannot see **Campaigns** in the sidebar, install 2.4.1.
+
+## [2.4.0] - 2026-11-29
+
+### Added
 - **Campaigns** — Scan a whole city as a group of scans: find a place by name (or load a GeoJSON outline), see how it will be split before anything starts, follow every chunk on one map, and export one de-duplicated CSV. Also available to AI agents (`plan_campaign`, `start_campaign`, `campaign_coverage`, `export_campaign`)
 - **Scans at once** — A limit on how many scans run together (default 1); the rest wait in line (Settings → Plugins)
 - **100% local extraction** — No APIs, no AI services, no monthly payments
