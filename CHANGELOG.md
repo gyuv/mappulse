@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [2.4.0] - 2026-11-29
 
 ### Added
+- **Campaigns** — Scan a whole city as a group of scans: find a place by name (or load a GeoJSON outline), see how it will be split before anything starts, follow every chunk on one map, and export one de-duplicated CSV. Also available to AI agents (`plan_campaign`, `start_campaign`, `campaign_coverage`, `export_campaign`)
+- **Scans at once** — A limit on how many scans run together (default 1); the rest wait in line (Settings → Plugins)
 - **100% local extraction** — No APIs, no AI services, no monthly payments
 - **macOS build** — Intel (x64) and Apple Silicon (arm64) distributions
 - **Tile-by-tile extraction** — Deterministic grid-based approach
