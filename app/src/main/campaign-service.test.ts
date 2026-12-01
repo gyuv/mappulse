@@ -224,3 +224,210 @@ describe("CampaignService controls", () => {
     expect(svc.cancel("x")).toBe(0);
   });
 });
+
+// ─── Areas, merged leads and coverage ───────────────────────────────────────
+
+import { emptyEntry, type Entry } from "./scraper/entry";
+import { planChunks } from "./campaign-planner";
+import { parseArea } from "./scraper/geometry";
+import type { CampaignRecord } from "./store/campaigns";
+
+const square = (w: number, s: number, e: number, n: number) => ({
+  type: "Polygon",
+  coordinates: [
+    [
+      [w, s],
+      [e, s],
+      [e, n],
+      [w, n],
+      [w, s],
+    ],
+  ],
+});
+
+function lead(id: string, lat: number, lon: number, emails: string[] = []): Entry {
+  return {
+    ...emptyEntry(),
+    dataId: `0x1:0x${id}`,
+    title: `Place ${id}`,
+    latitude: lat,
+    longitude: lon,
+    emails,
+  };
+}
+
+function areaApp() {
+  const base = fakeApp();
+  const records = new Map<string, CampaignRecord>();
+  const leadsByJob = new Map<string, Entry[]>();
+  const ports: CampaignPorts = {
+    ...base.ports,
+    store: { put: (r) => void records.set(r.id, r), get: (id) => records.get(id) },
+    entries: (jobId) => leadsByJob.get(jobId) ?? [],
+    coverage: (jobId) =>
+      ({
+        "job-1": { tilesPlanned: 40, tilesFinished: 40, tilesUnfinished: 0, tilesAtCap: 2 },
+        "job-2": { tilesPlanned: 60, tilesFinished: 45, tilesUnfinished: 15, tilesAtCap: 1 },
+      })[jobId] ?? { tilesPlanned: 0, tilesFinished: 0, tilesUnfinished: 0, tilesAtCap: 0 },
+  };
+  return { ...base, ports, records, leadsByJob };
+}
+
+describe("CampaignService.planArea and createFromArea", () => {
+  it("previews the chunks for an outline without starting anything", () => {
+    const app = areaApp();
+    const plan = new CampaignService(app.ports).planArea(square(46.6, 24.6, 46.9, 24.9), {
+      targetTiles: 300,
+    });
+    expect(plan.chunkCount).toBeGreaterThan(1);
+    expect(plan.tooMany).toBe(false);
+    expect(plan.areaGeoJson.type).toBe("MultiPolygon");
+    expect(plan.bounds.minLat).toBeCloseTo(24.6, 2);
+    expect(app.log).toEqual([]);
+  });
+
+  it("starts one job per planned chunk and saves the outline once", () => {
+    const app = areaApp();
+    const svc = new CampaignService(app.ports);
+    const made = svc.createFromArea({
+      name: "Riyadh centre",
+      keywords: ["IT company"],
+      area: square(46.6, 24.6, 46.9, 24.9),
+      targetTiles: 300,
+    });
+    expect(made.jobs).toHaveLength(made.plan.chunkCount);
+    expect(made.jobs.every((j) => j.data.campaign_id === made.campaignId)).toBe(true);
+    const saved = app.records.get(made.campaignId)!;
+    expect(saved.data.chunk_count).toBe(made.plan.chunkCount);
+    expect(saved.data.area_geojson).toBeTruthy();
+    expect(svc.areaOf(made.campaignId)).not.toBeNull();
+    // The outline is not copied into every chunk job.
+    expect(JSON.stringify(made.jobs[0]!.data)).not.toContain("MultiPolygon");
+  });
+
+  it("refuses an area that needs too many chunks, and starts nothing", () => {
+    const app = areaApp();
+    expect(() =>
+      new CampaignService(app.ports).createFromArea({
+        name: "A whole country",
+        keywords: ["x"],
+        area: square(40, 20, 50, 30),
+        targetTiles: 300,
+      })
+    ).toThrow(/chunks, more than the 200 allowed/);
+    expect(app.log).toEqual([]);
+  });
+
+  it("rejects an outline that is not an area", () => {
+    const app = areaApp();
+    expect(() =>
+      new CampaignService(app.ports).createFromArea({
+        name: "Bad",
+        keywords: ["x"],
+        area: { type: "Point", coordinates: [0, 0] },
+      })
+    ).toThrow(/Polygon and MultiPolygon/);
+  });
+
+  it("matches the planner: same chunks as planChunks gives for the same outline", () => {
+    const app = areaApp();
+    const area = square(46.6, 24.6, 46.9, 24.9);
+    const preview = new CampaignService(app.ports).planArea(area, { targetTiles: 300 });
+    const direct = planChunks(parseArea(area), { targetTiles: 300 });
+    expect(preview.chunkCount).toBe(direct.chunkCount);
+  });
+});
+
+describe("CampaignService.mergedLeads", () => {
+  function setup() {
+    const app = areaApp();
+    const svc = new CampaignService(app.ports);
+    const made = svc.createFromArea({
+      name: "Test",
+      keywords: ["x"],
+      area: square(46.6, 24.6, 46.9, 24.9),
+      targetTiles: 300,
+    });
+    return { app, svc, id: made.campaignId, jobs: made.jobs };
+  }
+
+  it("counts a business found by two chunks once, and keeps the copy with an email", () => {
+    const { app, svc, id, jobs } = setup();
+    app.leadsByJob.set(jobs[0]!.id, [lead("a", 24.7, 46.7), lead("b", 24.71, 46.71)]);
+    app.leadsByJob.set(jobs[1]!.id, [lead("a", 24.7, 46.7, ["hi@a.ae"]), lead("c", 24.72, 46.72)]);
+
+    const merged = svc.mergedLeads(id);
+    expect(merged.leads.map((l) => l.entry.title).sort()).toEqual([
+      "Place a",
+      "Place b",
+      "Place c",
+    ]);
+    expect(merged.duplicatesRemoved).toBe(1);
+    expect(merged.leads.find((l) => l.entry.title === "Place a")!.entry.emails).toEqual([
+      "hi@a.ae",
+    ]);
+    expect(merged.areaChecked).toBe(true);
+  });
+
+  it("leaves out leads that lie outside the outline, unless asked not to", () => {
+    const { app, svc, id, jobs } = setup();
+    app.leadsByJob.set(jobs[0]!.id, [lead("in", 24.7, 46.7), lead("out", 25.5, 47.5)]);
+    const inside = svc.mergedLeads(id);
+    expect(inside.leads.map((l) => l.entry.title)).toEqual(["Place in"]);
+    expect(inside.outsideArea).toBe(1);
+    expect(svc.mergedLeads(id, { insideOnly: false }).leads).toHaveLength(2);
+  });
+
+  it("labels each lead with the chunk that found it first", () => {
+    const { app, svc, id, jobs } = setup();
+    app.leadsByJob.set(jobs[0]!.id, [lead("a", 24.7, 46.7)]);
+    app.leadsByJob.set(jobs[1]!.id, [lead("a", 24.7, 46.7), lead("b", 24.72, 46.72)]);
+    const byTitle = Object.fromEntries(
+      svc.mergedLeads(id).leads.map((l) => [l.entry.title, l.chunk])
+    );
+    expect(byTitle["Place a"]).toBe(jobs[0]!.data.campaign_chunk);
+    expect(byTitle["Place b"]).toBe(jobs[1]!.data.campaign_chunk);
+  });
+
+  it("works for a campaign with no outline: nothing is filtered", () => {
+    const app = areaApp();
+    const svc = new CampaignService(app.ports);
+    const { campaignId, jobs } = svc.create(request());
+    app.leadsByJob.set(jobs[0]!.id, [lead("far", 80, 10)]);
+    const merged = svc.mergedLeads(campaignId);
+    expect(merged.areaChecked).toBe(false);
+    expect(merged.leads).toHaveLength(1);
+  });
+});
+
+describe("CampaignService.coverage", () => {
+  it("adds up tiles across chunks and flags what is unfinished or at the cap", () => {
+    const app = areaApp();
+    const svc = new CampaignService(app.ports);
+    const { campaignId } = svc.create(request());
+    app.set("job-1", "completed");
+    app.set("job-2", "paused");
+    app.set("job-3", "queued");
+
+    const c = svc.coverage(campaignId)!;
+    expect(c.tilesPlanned).toBe(100);
+    expect(c.tilesFinished).toBe(85);
+    expect(c.tilesUnfinished).toBe(15);
+    expect(c.tilesAtCap).toBe(3);
+    expect(c.percentFinished).toBe(85);
+    expect(c.complete).toBe(false);
+    expect(c.chunks.map((x) => x.status)).toEqual(["completed", "paused", "queued"]);
+  });
+
+  it("is complete only when every chunk finished with no unfinished tile", () => {
+    const app = areaApp();
+    const svc = new CampaignService(app.ports);
+    const { campaignId } = svc.create(request({ chunks: [request().chunks[0]!] }));
+    app.set("job-1", "completed");
+    expect(svc.coverage(campaignId)!.complete).toBe(true);
+  });
+
+  it("is null for an unknown campaign", () => {
+    expect(new CampaignService(areaApp().ports).coverage("nope")).toBeNull();
+  });
+});

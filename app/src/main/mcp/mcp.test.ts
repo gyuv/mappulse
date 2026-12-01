@@ -401,3 +401,191 @@ describe("MCP campaign tools", () => {
     expect((res as { isError?: boolean }).isError).toBe(true);
   });
 });
+
+// ─── Campaigns from a place name ────────────────────────────────────────────
+
+describe("MCP campaigns from a place name", () => {
+  const outline = {
+    label: "Riyadh, Saudi Arabia",
+    kind: "boundary / administrative",
+    areaKm2: 900,
+    geojson: {
+      type: "Polygon",
+      coordinates: [
+        [
+          [46.6, 24.6],
+          [46.9, 24.6],
+          [46.9, 24.9],
+          [46.6, 24.9],
+          [46.6, 24.6],
+        ],
+      ],
+    },
+  };
+  const noPlaces: McpBackend["places"] = {
+    summary: () => ({
+      tilesTotal: 0,
+      tilesDone: 0,
+      tilesFailed: 0,
+      places: 0,
+      placesDone: 0,
+      withEmail: 0,
+      withPhone: 0,
+    }),
+    places: () => [],
+    queryPlaces: () => ({ total: 0, entries: [] }),
+    categoryCounts: () => [],
+  };
+  const plan = {
+    strategy: "standard" as const,
+    areaKm2: 900,
+    radiusM: 9000,
+    chunkCount: 9,
+    chunks: [],
+    tooMany: false,
+    totalTiles: 3600,
+    estimatedMinutes: 120,
+    warnings: [] as string[],
+  };
+
+  function backend2(calls: string[], over: Partial<McpBackend> = {}): McpBackend {
+    return {
+      jobs: { all: () => [], get: () => undefined },
+      places: noPlaces,
+      exportDir: os.tmpdir(),
+      exporterConfig: () => ({}),
+      version: "test",
+      boundary: async (q) =>
+        q === "nowhere" ? [] : [outline, { ...outline, label: "Riyadh Province" }],
+      campaigns: {
+        list: () => [],
+        get: (id) => (id === "camp-1" ? ({ id } as never) : null),
+        coverage: (id) =>
+          id === "camp-1"
+            ? {
+                tilesPlanned: 100,
+                tilesFinished: 90,
+                tilesUnfinished: 10,
+                tilesAtCap: 4,
+                percentFinished: 90,
+                complete: false,
+                chunks: [],
+              }
+            : null,
+        plan: (_area, opts) => (calls.push(`plan ${opts.strategy} ${opts.targetTiles}`), plan),
+        exportCsv: (id, p) => (
+          calls.push(`export ${id} ${p ?? "default"}`),
+          { path: p ?? "/tmp/x.csv", count: 12, duplicatesRemoved: 3, outsideArea: 2 }
+        ),
+      },
+      control: {
+        start: () => ({}) as never,
+        pause: () => {},
+        resume: () => true,
+        cancel: () => {},
+        campaign: {
+          start: () => ({ campaignId: "c-chunks", jobs: [] }),
+          startFromArea: (r) => (
+            calls.push(`area ${r.name} ${r.targetTiles}`),
+            { campaignId: "c-area", jobs: [], plan }
+          ),
+          pause: () => 0,
+          resume: () => 0,
+          cancel: () => 0,
+        },
+      },
+      ...over,
+    };
+  }
+
+  it("plan_campaign looks up the place, plans it and offers alternatives", async () => {
+    const calls: string[] = [];
+    const client = await connect(backend2(calls));
+    const r = parse(
+      await client.callTool({
+        name: "plan_campaign",
+        arguments: { place: "Riyadh", target_tiles_per_chunk: 300 },
+      })
+    );
+    expect(r.area).toMatchObject({ label: "Riyadh, Saudi Arabia", areaKm2: 900 });
+    expect(r.plan).toMatchObject({
+      chunks: 9,
+      chunkRadiusKm: 9,
+      tileSearches: 3600,
+      estimatedHours: 2,
+    });
+    expect((r.alternatives as unknown[]).length).toBe(2);
+    expect(calls).toEqual(["plan standard 300"]);
+  });
+
+  it("plan_campaign explains a place it cannot find or a pick out of range", async () => {
+    const client = await connect(backend2([]));
+    await expect(
+      client.callTool({ name: "plan_campaign", arguments: { place: "nowhere" } }).then(parse)
+    ).rejects.toThrow(/No outline found/);
+    await expect(
+      client
+        .callTool({ name: "plan_campaign", arguments: { place: "Riyadh", pick: 5 } })
+        .then(parse)
+    ).rejects.toThrow(/Pick must be 0 to 1/);
+  });
+
+  it("start_campaign takes a place name, or chunks, but not both or neither", async () => {
+    const calls: string[] = [];
+    const client = await connect(backend2(calls));
+    const byPlace = parse(
+      await client.callTool({
+        name: "start_campaign",
+        arguments: { name: "Riyadh IT", keywords: ["IT company"], place: "Riyadh" },
+      })
+    );
+    expect(byPlace).toMatchObject({ campaignId: "c-area", chunks: 0, tileSearches: 3600 });
+    expect(calls).toContain("area Riyadh IT 400");
+
+    const byChunks = parse(
+      await client.callTool({
+        name: "start_campaign",
+        arguments: {
+          name: "x",
+          keywords: ["k"],
+          chunks: [{ label: "A", lat: 24, lon: 46, radius_m: 5000 }],
+        },
+      })
+    );
+    expect(byChunks.campaignId).toBe("c-chunks");
+
+    for (const args of [
+      { name: "x", keywords: ["k"] },
+      {
+        name: "x",
+        keywords: ["k"],
+        place: "Riyadh",
+        chunks: [{ label: "A", lat: 24, lon: 46, radius_m: 5000 }],
+      },
+    ])
+      await expect(
+        client.callTool({ name: "start_campaign", arguments: args }).then(parse)
+      ).rejects.toThrow(/either place or chunks/);
+  });
+
+  it("campaign_coverage and export_campaign report on a known campaign and refuse an unknown one", async () => {
+    const calls: string[] = [];
+    const client = await connect(backend2(calls));
+    const cov = parse(
+      await client.callTool({ name: "campaign_coverage", arguments: { campaign_id: "camp-1" } })
+    );
+    expect(cov).toMatchObject({ percentFinished: 90, tilesAtCap: 4, complete: false });
+
+    const exp = parse(
+      await client.callTool({ name: "export_campaign", arguments: { campaign_id: "camp-1" } })
+    );
+    expect(exp).toMatchObject({ count: 12, duplicatesRemoved: 3, outsideArea: 2 });
+
+    await expect(
+      client.callTool({ name: "campaign_coverage", arguments: { campaign_id: "nope" } }).then(parse)
+    ).rejects.toThrow(/No campaign with id nope/);
+    await expect(
+      client.callTool({ name: "export_campaign", arguments: { campaign_id: "nope" } }).then(parse)
+    ).rejects.toThrow(/No campaign with id nope/);
+  });
+});

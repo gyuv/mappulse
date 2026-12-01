@@ -42,7 +42,7 @@ import type { PluginSettings } from "../plugins/settings";
 import type { BrowserEnginePlugin, EngineBrowser, HttpSession } from "../plugins/types";
 import type { JobRecord, JobStore } from "../store/jobs";
 import type { ReviewStore } from "../store/reviews";
-import type { ScanStore } from "../store/scan-store";
+import { placeKey, type ScanStore } from "../store/scan-store";
 
 export { BlockedError } from "./grid-scan";
 
@@ -176,6 +176,31 @@ export class ScraperEngine {
     /** Current plugin settings (engines, HTTP clients); null = defaults. */
     private readonly pluginSettings: () => PluginSettings | null = () => null
   ) {}
+
+  /** Other jobs of the same campaign, cached: a campaign's chunks do not change once created. */
+  private readonly campaignSiblings = new Map<string, string[]>();
+
+  private siblingJobs(jobId: string): string[] {
+    const campaignId = this.jobStore?.get(jobId)?.data.campaign_id;
+    if (!campaignId || !this.jobStore) return [];
+    let ids = this.campaignSiblings.get(campaignId);
+    if (!ids) {
+      ids = this.jobStore
+        .all()
+        .filter((j) => j.data.campaign_id === campaignId)
+        .map((j) => j.id);
+      this.campaignSiblings.set(campaignId, ids);
+    }
+    return ids.filter((id) => id !== jobId);
+  }
+
+  /** What another chunk already learned about this business, if anything. */
+  private sharedEnrichment(jobId: string, entry: Entry): Entry | null {
+    if (!this.scanStore) return null;
+    const siblings = this.siblingJobs(jobId);
+    if (siblings.length === 0) return null;
+    return this.scanStore.enrichedElsewhere(placeKey(entry), siblings);
+  }
 
   isRunning(jobId: string): boolean {
     return this.running.has(jobId);
@@ -766,7 +791,17 @@ export class ScraperEngine {
     }
 
     let method: "http" | "browser" | "none" = "none";
-    if (o.enrich && entry.webSite && !o.signal.aborted) {
+    // Another chunk of the same campaign may already have looked this business
+    // up. Reuse its emails and phones instead of visiting the website again.
+    const shared = o.enrich && entry.webSite ? this.sharedEnrichment(o.jobId, entry) : null;
+    if (shared) {
+      entry.emails = shared.emails;
+      entry.websitePhones = shared.websitePhones;
+      entry.socials = shared.socials;
+      entry.websiteDescription = shared.websiteDescription;
+      entry.people = shared.people;
+      entry.phoneType = shared.phoneType;
+    } else if (o.enrich && entry.webSite && !o.signal.aborted) {
       const http = await abortable(
         enrichWebsiteHttp(entry.webSite, {
           skipSubpages: o.fastMode,

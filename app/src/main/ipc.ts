@@ -10,13 +10,18 @@ import { SelectorTelemetry } from "./scraper/telemetry";
 import { JobStore, type JobData } from "./store/jobs";
 import { ReviewStore } from "./store/reviews";
 import { ScanStore } from "./store/scan-store";
-import { CSV_HEADERS, entryToCsvRow } from "./scraper/entry";
+import { CSV_HEADERS, entryToCsvRow, type Entry } from "./scraper/entry";
 import { escapeCsvField } from "./scraper/csv-writer";
 import { hasSystemChrome } from "./scraper/browser";
 import { JobIdSchema } from "./schemas";
 import { buildJob } from "./jobs-service";
 import { CampaignService } from "./campaign-service";
-import { CampaignStartSchema } from "./schemas";
+import { fileStem, writeCampaignCsv } from "./campaign-export";
+import { searchBoundaries } from "./geo-search";
+import { AreaCampaignStartSchema, CampaignStartSchema } from "./schemas";
+import { CampaignStore } from "./store/campaigns";
+import { SATURATION_MIN_IN_TILE } from "./scraper/grid-scan";
+import { MAX_RESULTS_PER_SEARCH } from "./scraper/search-job";
 import { leadSource, runExport } from "./plugins/export-runner";
 import { getExporter, getInstallable, listPlugins, resolveBrowserEngine } from "./plugins/registry";
 import { PluginSettingsStore, type Cipher, type PluginSettings } from "./plugins/settings";
@@ -152,7 +157,33 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
       exportDir: EXPORTS_FOLDER,
       exporterConfig: (id) => pluginSettings!.exporterConfig(id),
       version: app.getVersion(),
-      campaigns: { list: () => campaigns.list(), get: (id) => campaigns.get(id) },
+      boundary: async (query) =>
+        (await searchBoundaries(query)).map((c) => ({
+          label: c.label,
+          kind: c.kind,
+          geojson: c.geojson,
+          areaKm2: c.areaKm2,
+        })),
+      campaigns: {
+        list: () => campaigns.list(),
+        get: (id) => campaigns.get(id),
+        coverage: (id) => campaigns.coverage(id),
+        plan: (area, opts) => campaigns.planArea(area, opts),
+        exportCsv: (id, filePath) => {
+          const details = campaigns.details(id);
+          const merged = campaigns.mergedLeads(id);
+          if (!details || merged.leads.length === 0) throw new Error("No leads to export yet");
+          const out =
+            filePath ?? path.join(EXPORTS_FOLDER, `${fileStem(details.summary.name)}.csv`);
+          writeCampaignCsv(out, merged.leads);
+          return {
+            path: out,
+            count: merged.leads.length,
+            duplicatesRemoved: merged.duplicatesRemoved,
+            outsideArea: merged.outsideArea,
+          };
+        },
+      },
       ...(s.mcp.allowControl
         ? {
             control: {
@@ -162,6 +193,7 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
               resume: (id) => engine!.resume(id),
               campaign: {
                 start: (request) => campaigns.create(request),
+                startFromArea: (request) => campaigns.createFromArea(request),
                 pause: (id) => campaigns.pause(id),
                 resume: (id) => campaigns.resume(id),
                 cancel: (id) => campaigns.cancel(id),
@@ -248,9 +280,22 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
 
   // A campaign is one big area scanned as several jobs; the engine's queue
   // runs them one after another (or as many at once as the user allows).
+  const campaignStore = new CampaignStore(DB_PATH);
   const campaigns = new CampaignService({
     jobs: { all: () => jobStore!.all() },
+    store: campaignStore,
     summary: (id) => scanStore?.summary(id) ?? null,
+    // Page through the checkpoint instead of holding one huge read open.
+    entries: (id) => {
+      const all: Entry[] = [];
+      for (let offset = 0; ; offset += 1000) {
+        const batch = scanStore!.places(id, { limit: 1000, offset });
+        if (batch.length === 0) break;
+        all.push(...batch);
+      }
+      return all;
+    },
+    coverage: (id) => scanStore!.coverage(id, MAX_RESULTS_PER_SEARCH, SATURATION_MIN_IN_TILE),
     start: (request, extra) => startJob(request, extra),
     pause: (id) => engine!.pause(id),
     resume: (id) => engine!.resume(id),
@@ -272,6 +317,47 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
     const parsed = CampaignStartSchema.safeParse(req);
     if (!parsed.success) throw new Error(parsed.error.issues.map((i) => i.message).join("; "));
     return campaigns.create(parsed.data);
+  });
+  ipcMain.handle("campaign:boundary", (_e, query: string) => searchBoundaries(String(query)));
+  ipcMain.handle(
+    "campaign:plan",
+    (_e, area: unknown, opts?: { strategy?: string; targetTiles?: number }) =>
+      campaigns.planArea(area, { strategy: opts?.strategy, targetTiles: opts?.targetTiles })
+  );
+  ipcMain.handle("campaign:createFromArea", (_e, req) => {
+    if (!engine?.isBrowserReady()) {
+      throw new Error(
+        "No usable browser found. Install Google Chrome, or open Settings → Browser and click Install."
+      );
+    }
+    const parsed = AreaCampaignStartSchema.safeParse(req);
+    if (!parsed.success) throw new Error(parsed.error.issues.map((i) => i.message).join("; "));
+    return campaigns.createFromArea(parsed.data);
+  });
+  ipcMain.handle("campaign:details", (_e, id: string) => campaigns.details(String(id)));
+  ipcMain.handle("campaign:export", async (_e, id: string) => {
+    const win = getWindow();
+    if (!win) return null;
+    const details = campaigns.details(String(id));
+    if (!details) throw new Error("Campaign not found");
+    const merged = campaigns.mergedLeads(String(id));
+    if (merged.leads.length === 0) throw new Error("No leads to export yet");
+    const { filePath } = await dialog.showSaveDialog(win, {
+      title: "Export campaign",
+      defaultPath: `${fileStem(details.summary.name)}.csv`,
+      filters: [
+        { name: "CSV Files", extensions: ["csv"] },
+        { name: "All Files", extensions: ["*"] },
+      ],
+    });
+    if (!filePath) return null;
+    writeCampaignCsv(filePath, merged.leads);
+    return {
+      path: filePath,
+      count: merged.leads.length,
+      duplicatesRemoved: merged.duplicatesRemoved,
+      outsideArea: merged.outsideArea,
+    };
   });
   ipcMain.handle("campaign:list", () => campaigns.list());
   ipcMain.handle("campaign:pause", (_e, id: string) => campaigns.pause(String(id)));

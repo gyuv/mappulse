@@ -14,9 +14,20 @@
  * Electron-free: everything it needs is passed in, so it is easy to test.
  */
 import crypto from "crypto";
+import { planChunks, type ChunkPlan, type PlanOptions } from "./campaign-planner";
+import type { Entry } from "./scraper/entry";
+import {
+  areaBounds,
+  areaToGeoJson,
+  parseArea,
+  pointInArea,
+  simplifyArea,
+  type Area,
+} from "./scraper/geometry";
 import { STRATEGIES, isStrategy, type Strategy } from "./scraper/strategy";
+import type { CampaignRecord } from "./store/campaigns";
 import type { JobData, JobRecord } from "./store/jobs";
-import type { JobSummary } from "./store/scan-store";
+import { placeKey, type Coverage, type JobSummary } from "./store/scan-store";
 
 export interface CampaignChunk {
   /** Readable name, e.g. "Riyadh centre" or "Al-Kharj, north". */
@@ -45,6 +56,12 @@ export interface CampaignPorts {
   pause(jobId: string): void;
   resume(jobId: string): boolean;
   cancel(jobId: string): void;
+  /** Where a campaign's area outline is kept. */
+  store?: { put(rec: CampaignRecord): void; get(id: string): CampaignRecord | undefined };
+  /** Every lead of one job. */
+  entries?(jobId: string): Entry[];
+  /** Tile coverage of one job. */
+  coverage?(jobId: string): Coverage;
 }
 
 export type CampaignStatus = "running" | "paused" | "completed" | "failed" | "cancelled";
@@ -62,6 +79,66 @@ export interface CampaignSummary {
   withEmail: number;
   withPhone: number;
 }
+
+/** Create a campaign from an outline instead of a list of circles. */
+export interface AreaCampaignRequest {
+  name: string;
+  keywords: string[];
+  /** GeoJSON Polygon, MultiPolygon, Feature or FeatureCollection (or its JSON text). */
+  area: unknown;
+  strategy?: string;
+  /** Aim for about this many tile searches per chunk. */
+  targetTiles?: number;
+  lang?: string;
+  email?: boolean;
+  max_minutes?: number;
+}
+
+export interface AreaPlan extends ChunkPlan {
+  /** The (simplified) outline, as GeoJSON, for drawing. */
+  areaGeoJson: ReturnType<typeof areaToGeoJson>;
+  bounds: { minLat: number; minLon: number; maxLat: number; maxLon: number };
+}
+
+export interface MergedLeads {
+  leads: Array<{ entry: Entry; chunk: string }>;
+  /** Leads found by more than one chunk, counted once. */
+  duplicatesRemoved: number;
+  /** Leads that lie outside the area outline (found in a circle's overhang), left out. */
+  outsideArea: number;
+  /** True when an outline was available to check against. */
+  areaChecked: boolean;
+}
+
+export interface CampaignDetails {
+  summary: CampaignSummary;
+  areaGeoJson: ReturnType<typeof areaToGeoJson> | null;
+  chunks: Array<{
+    jobId: string;
+    label: string;
+    lat: number;
+    lon: number;
+    radius_m: number;
+    status: string;
+  }>;
+  coverage: CampaignCoverage | null;
+}
+
+export interface CampaignCoverage {
+  tilesPlanned: number;
+  tilesFinished: number;
+  tilesUnfinished: number;
+  /** Full tiles that were not split any finer: businesses may be hiding there. */
+  tilesAtCap: number;
+  /** Share of planned tiles that finished, 0 to 100. */
+  percentFinished: number;
+  /** Every chunk finished, with no unfinished tile left. Says nothing about tiles at the cap. */
+  complete: boolean;
+  chunks: Array<{ jobId: string; chunk: string; status: string } & Coverage>;
+}
+
+/** Outline simplification for planning and storage (km). Borders stay within about 100 m. */
+const OUTLINE_TOLERANCE_KM = 0.1;
 
 export const MAX_CHUNKS = 200;
 export const MAX_RADIUS_M = 50_000;
@@ -104,7 +181,10 @@ export class CampaignService {
   constructor(private readonly ports: CampaignPorts) {}
 
   /** Create the child jobs and start them; the engine's queue sets the pace. */
-  create(req: CampaignRequest): { campaignId: string; jobs: JobRecord[] } {
+  create(
+    req: CampaignRequest,
+    opts: { area?: Area; targetTiles?: number } = {}
+  ): { campaignId: string; jobs: JobRecord[] } {
     validate(req);
     const strategy: Strategy = isStrategy(req.strategy) ? req.strategy : "standard";
     const preset = STRATEGIES[strategy];
@@ -137,7 +217,150 @@ export class CampaignService {
         }
       )
     );
+    this.ports.store?.put({
+      id: campaignId,
+      name,
+      date: new Date().toISOString(),
+      data: {
+        keywords: req.keywords.map((k) => String(k).trim()).filter(Boolean),
+        strategy,
+        chunk_count: req.chunks.length,
+        radius_m: req.chunks[0]?.radius_m,
+        target_tiles: opts.targetTiles,
+        ...(opts.area ? { area_geojson: areaToGeoJson(opts.area) } : {}),
+      },
+    });
     return { campaignId, jobs };
+  }
+
+  /** Parse and simplify an outline, then cover it with chunks. */
+  private planFor(areaInput: unknown, opts: PlanOptions): { area: Area; plan: ChunkPlan } {
+    const area = simplifyArea(parseArea(areaInput), OUTLINE_TOLERANCE_KM);
+    const plan = planChunks(area, { ...opts, maxChunks: opts.maxChunks ?? MAX_CHUNKS });
+    return { area, plan };
+  }
+
+  /** Plan the chunks for an outline without starting anything (the preview). */
+  planArea(areaInput: unknown, opts: PlanOptions = {}): AreaPlan {
+    const { area, plan } = this.planFor(areaInput, opts);
+    return { ...plan, areaGeoJson: areaToGeoJson(area), bounds: areaBounds(area) };
+  }
+
+  /** Cover an outline with chunks and start the campaign. */
+  createFromArea(req: AreaCampaignRequest): {
+    campaignId: string;
+    jobs: JobRecord[];
+    plan: ChunkPlan;
+  } {
+    const { area, plan } = this.planFor(req.area, {
+      strategy: req.strategy,
+      targetTiles: req.targetTiles,
+    });
+    if (plan.tooMany || plan.chunks.length === 0)
+      throw new Error(plan.warnings[0] ?? "No chunk could be planned for this area");
+    const made = this.create(
+      {
+        name: req.name,
+        keywords: req.keywords,
+        strategy: plan.strategy,
+        lang: req.lang,
+        email: req.email,
+        max_minutes: req.max_minutes,
+        chunks: plan.chunks,
+      },
+      { area, targetTiles: req.targetTiles }
+    );
+    return { ...made, plan };
+  }
+
+  /** Everything the campaign screen needs: progress, outline, chunk circles and coverage. */
+  details(campaignId: string): CampaignDetails | null {
+    const summary = this.get(campaignId);
+    if (!summary) return null;
+    const { children, ...rest } = summary;
+    const area = this.areaOf(campaignId);
+    return {
+      summary: rest,
+      areaGeoJson: area ? areaToGeoJson(area) : null,
+      chunks: children.map((j) => ({
+        jobId: j.id,
+        label: j.data.campaign_chunk ?? j.name,
+        lat: Number(j.data.lat),
+        lon: Number(j.data.lon),
+        radius_m: j.data.radius ?? 0,
+        status: j.status,
+      })),
+      coverage: this.coverage(campaignId),
+    };
+  }
+
+  /** The area outline a campaign was made from, if it has one. */
+  areaOf(campaignId: string): Area | null {
+    const g = this.ports.store?.get(campaignId)?.data.area_geojson;
+    if (!g) return null;
+    try {
+      return parseArea(g);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Every lead of the campaign, each business once, and only those inside the area. */
+  mergedLeads(campaignId: string, opts: { insideOnly?: boolean } = {}): MergedLeads {
+    const area = opts.insideOnly === false ? null : this.areaOf(campaignId);
+    const byKey = new Map<string, { entry: Entry; chunk: string }>();
+    let duplicates = 0;
+    let outside = 0;
+    for (const job of this.children(campaignId)) {
+      const chunk = job.data.campaign_chunk ?? job.name;
+      for (const entry of this.ports.entries?.(job.id) ?? []) {
+        if (area && !pointInArea(area, entry.latitude, entry.longitude)) {
+          outside++;
+          continue;
+        }
+        const key = placeKey(entry);
+        const seen = byKey.get(key);
+        if (!seen) {
+          byKey.set(key, { entry, chunk });
+          continue;
+        }
+        duplicates++;
+        // Keep the copy that has contact details, if only one does.
+        if (seen.entry.emails.length === 0 && entry.emails.length > 0)
+          byKey.set(key, { entry, chunk: seen.chunk });
+      }
+    }
+    return {
+      leads: [...byKey.values()],
+      duplicatesRemoved: duplicates,
+      outsideArea: outside,
+      areaChecked: !!area,
+    };
+  }
+
+  /** How completely the chunks covered the area, and where there may be gaps. */
+  coverage(campaignId: string): CampaignCoverage | null {
+    const children = this.children(campaignId);
+    if (children.length === 0 || !this.ports.coverage) return null;
+    const chunks = children.map((j) => ({
+      jobId: j.id,
+      chunk: j.data.campaign_chunk ?? j.name,
+      status: j.status,
+      ...this.ports.coverage!(j.id),
+    }));
+    const sum = (pick: (c: Coverage) => number) => chunks.reduce((n, c) => n + pick(c), 0);
+    const planned = sum((c) => c.tilesPlanned);
+    const finished = sum((c) => c.tilesFinished);
+    const unfinished = sum((c) => c.tilesUnfinished);
+    return {
+      tilesPlanned: planned,
+      tilesFinished: finished,
+      tilesUnfinished: unfinished,
+      tilesAtCap: sum((c) => c.tilesAtCap),
+      percentFinished: planned === 0 ? 0 : Math.round((finished / planned) * 100),
+      complete: children.every((j) => j.status === "completed") && unfinished === 0,
+      chunks,
+    };
   }
 
   /** The jobs of one campaign, in the order the chunks were given. */
