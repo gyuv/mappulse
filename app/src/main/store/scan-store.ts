@@ -63,6 +63,21 @@ export interface PlaceQuery {
   offset?: number;
 }
 
+/** How completely a job covered its area. */
+export interface Coverage {
+  /** Every tile ever planned, base and refinement. */
+  tilesPlanned: number;
+  /** Tiles that were searched to the end (found something or nothing). */
+  tilesFinished: number;
+  /** Tiles that never finished: still waiting, or failed (blocked, timed out…). */
+  tilesUnfinished: number;
+  /**
+   * Finished tiles that came back full (about 100 results) and were not split
+   * any finer: businesses may be hiding behind the result cap there.
+   */
+  tilesAtCap: number;
+}
+
 export interface JobSummary {
   tilesTotal: number;
   tilesDone: number;
@@ -315,6 +330,55 @@ export class ScanStore {
       )
       .all(jobId) as Array<{ keyword: string; entry_json: string }>;
     return rows.map((r) => ({ keyword: r.keyword, entry: JSON.parse(r.entry_json) as Entry }));
+  }
+
+  /**
+   * A place that another job (for example another chunk of the same campaign)
+   * already looked up. Lets a chunk reuse the emails and phones that were found
+   * instead of visiting the same website again.
+   */
+  enrichedElsewhere(key: string, otherJobIds: string[]): Entry | null {
+    if (otherJobIds.length === 0) return null;
+    const marks = otherJobIds.map(() => "?").join(",");
+    const row = this.db
+      .prepare(
+        `SELECT entry_json FROM places
+         WHERE place_key = ? AND stage = 'done' AND job_id IN (${marks}) LIMIT 1`
+      )
+      .get(key, ...otherJobIds) as { entry_json: string } | undefined;
+    return row ? (JSON.parse(row.entry_json) as Entry) : null;
+  }
+
+  /**
+   * Coverage of one job: how many tiles finished, how many did not, and how
+   * many are still full after refinement. `cap` and `minInTile` are the
+   * engine's own saturation rule, passed in so the store stays free of it.
+   */
+  coverage(jobId: string, cap: number, minInTile: number): Coverage {
+    const t = this.db
+      .prepare(
+        `SELECT COUNT(*) AS planned,
+           SUM(CASE WHEN status IN ('ok','empty') THEN 1 ELSE 0 END) AS finished
+         FROM tiles WHERE job_id = ?`
+      )
+      .get(jobId) as { planned: number; finished: number | null };
+    const c = this.db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM tiles t
+         WHERE t.job_id = ? AND t.status = 'ok' AND t.results >= ? AND t.in_tile >= ?
+           AND NOT EXISTS (
+             SELECT 1 FROM tiles k
+             WHERE k.job_id = t.job_id AND k.keyword = t.keyword AND k.parent = t.tile
+           )`
+      )
+      .get(jobId, cap, minInTile) as { n: number };
+    const finished = t.finished ?? 0;
+    return {
+      tilesPlanned: t.planned,
+      tilesFinished: finished,
+      tilesUnfinished: t.planned - finished,
+      tilesAtCap: c.n,
+    };
   }
 
   /** All places in discovery order (results view / export). */
