@@ -30,6 +30,6 @@ Current and future builds (2.4.0+) are named:
 | **macOS Intel** | `GoogleMapsLeadsScraper-<version>-x64.dmg` |
 | **Linux x64** | `GoogleMapsLeadsScraper-<version>.AppImage` |
 
-The app was branded **MapReach** up to and including v2.3.0, so the newest published release still carries those names: [`MapReach-2.3.0-arm64.dmg`](https://github.com/userisaziz/google-maps-leads-scraper/releases/latest/download/MapReach-2.3.0-arm64.dmg) · [`MapReach-2.3.0-x64.dmg`](https://github.com/userisaziz/google-maps-leads-scraper/releases/latest/download/MapReach-2.3.0.dmg) · [`MapReach-Setup-2.3.0.exe`](https://github.com/userisaziz/google-maps-leads-scraper/releases/latest/download/MapReach-Setup-2.3.0.exe) · [`MapReach-2.3.0.AppImage`](https://github.com/userisaziz/google-maps-leads-scraper/releases/latest/download/MapReach-2.3.0.AppImage).
+The app was branded **MapReach** up to and including v2.3.0, so those older releases carry `MapReach-…` file names. From v2.4.0 on, every build is named as in the table above. It is the same app.
 
 Renaming the app changed nothing about where your data lives: jobs stay in `~/.gmaps-scraper/` and an upgraded install finds them.
