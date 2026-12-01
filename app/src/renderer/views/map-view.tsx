@@ -19,6 +19,7 @@ import {
 import { useExportJob, useJobs, useStartScrape } from "@/hooks/use-jobs";
 import { trackJob, useLiveScan } from "@/lib/live-scan";
 import { api } from "@/lib/wails";
+import { formFromJob } from "@/lib/job-form";
 import { useMapPalette } from "@/lib/map-palette";
 import type { View } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
@@ -79,6 +80,16 @@ export function MapView(_props: MapViewProps) {
 
   const startScrape = useStartScrape();
   const live = useLiveScan();
+
+  // Opening or resuming a job loads the settings it was started with into the
+  // form (keywords, name, centre, radius, strategy…), once per job. A scan
+  // started from this form already matches it, so it carries no settings here.
+  const formFilledFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!live.jobId || !live.config || formFilledFor.current === live.jobId) return;
+    formFilledFor.current = live.jobId;
+    setForm((f) => ({ ...f, ...formFromJob({ name: live.jobName, data: live.config }) }));
+  }, [live.jobId, live.jobName, live.config]);
   const palette = useMapPalette();
   const liveActive = live.jobId !== null;
   const exportJob = useExportJob();
