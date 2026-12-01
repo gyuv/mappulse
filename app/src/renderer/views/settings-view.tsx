@@ -19,6 +19,8 @@ export function SettingsView() {
     "idle" | "checking" | "available" | "downloading" | "downloaded" | "error"
   >("idle");
   const [updateVersion, setUpdateVersion] = useState("");
+  // True when this build cannot install an update itself (unsigned macOS): offer the download page.
+  const [updateManual, setUpdateManual] = useState(false);
   const [updateError, setUpdateError] = useState("");
   const [downloadPercent, setDownloadPercent] = useState(0);
   const [appInfo, setAppInfo] = useState<Record<string, string>>({});
@@ -38,7 +40,13 @@ export function SettingsView() {
       .catch(() => setSelectorHealth(null));
 
     const unsub = onEvent("updater:status", (data: unknown) => {
-      const s = data as { status: string; version?: string; message?: string; percent?: number };
+      const s = data as {
+        status: string;
+        version?: string;
+        message?: string;
+        percent?: number;
+        manual?: boolean;
+      };
       switch (s.status) {
         case "checking":
           setUpdateState("checking");
@@ -46,6 +54,7 @@ export function SettingsView() {
         case "available":
           setUpdateState("available");
           setUpdateVersion(s.version || "");
+          setUpdateManual(!!s.manual);
           break;
         case "not-available":
           setUpdateState("idle");
@@ -63,6 +72,8 @@ export function SettingsView() {
         case "error":
           setUpdateState("error");
           setUpdateError(s.message || "Unknown error");
+          setUpdateManual(!!s.manual);
+          if (s.version) setUpdateVersion(s.version);
           break;
       }
     });
@@ -284,12 +295,34 @@ export function SettingsView() {
                   Downloading update… {downloadPercent}%
                 </p>
               )}
-              {updateState === "available" && (
+              {updateState === "available" && updateManual && (
+                <div className="space-y-2">
+                  <p className="text-xs text-success">
+                    Version {updateVersion} is available. This build is not code-signed, so macOS
+                    cannot install it for you: download it and replace the app.
+                  </p>
+                  <Button size="sm" onClick={() => void api.openReleasePage(updateVersion)}>
+                    <Download />
+                    Download v{updateVersion}
+                  </Button>
+                </div>
+              )}
+              {updateState === "available" && !updateManual && (
                 <p className="text-xs text-success">
                   Update v{updateVersion} available, downloading automatically
                 </p>
               )}
               {updateState === "error" && <p className="text-xs text-destructive">{updateError}</p>}
+              {updateState === "error" && updateManual && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void api.openReleasePage(updateVersion)}
+                >
+                  <Download />
+                  Open the download page
+                </Button>
+              )}
             </CardContent>
           </Card>
 

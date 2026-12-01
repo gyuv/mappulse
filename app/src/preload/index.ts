@@ -35,6 +35,7 @@ const api: ApiInterface = {
   getAppInfo: () => ipcRenderer.invoke("app:info"),
   checkForUpdate: () => ipcRenderer.invoke("app:checkUpdate"),
   installUpdate: () => ipcRenderer.invoke("app:installUpdate"),
+  openReleasePage: (version) => ipcRenderer.invoke("app:openReleasePage", version),
 
   getSelectorHealth: () => ipcRenderer.invoke("telemetry:stats"),
   getReviewStats: (placeRef) => ipcRenderer.invoke("reviews:stats", placeRef),

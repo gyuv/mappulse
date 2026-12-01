@@ -405,6 +405,8 @@ export interface ApiInterface {
   getReviewStats(placeRef?: string): Promise<ReviewStats>;
   checkForUpdate(): Promise<{ triggered: boolean }>;
   installUpdate(): Promise<void>;
+  /** Open the download page of a release (or the latest) in the browser. */
+  openReleasePage(version?: string): Promise<void>;
   listPlugins(): Promise<PluginInfo[]>;
   getPluginSettings(): Promise<PluginSettings>;
   savePluginSettings(patch: Partial<PluginSettings>): Promise<PluginSettings>;

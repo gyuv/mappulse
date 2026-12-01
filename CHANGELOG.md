@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Fixed
+- **macOS updates.** Checking for updates on a Mac downloaded the new version and then failed with "did not pass validation: code has no resources". The builds are not code-signed, and macOS refuses to install an unsigned update. The app now says a new version is available and opens its download page, so you replace the app yourself.
+
 ## [2.4.1] - 2026-12-01
 
 ### Added

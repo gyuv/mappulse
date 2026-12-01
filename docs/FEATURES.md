@@ -73,5 +73,5 @@ claude mcp add --transport http google-maps-leads http://127.0.0.1:7823/mcp \
 | **Cross-platform** | Windows (x64), macOS (Intel + Apple Silicon), Linux (AppImage) |
 | **Interactive map** | Pick the centre by clicking, drag the marker, see coverage and the tile grid in Leaflet |
 | **Dark / light theme** | System-aware toggle, applied to the map's own marks as well |
-| **Auto-update** | Built-in updater checks GitHub Releases |
+| **Update check** | Checks GitHub Releases. Windows and Linux install updates in the background. On macOS the builds are not code-signed, so the app tells you a new version is available and opens its download page; you replace the app yourself |
 

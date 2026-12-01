@@ -4,9 +4,15 @@
  * Downloads in background and prompts user to restart.
  * Also exposes a manual checkForUpdate() for the Settings UI.
  */
-import { app } from "electron";
+import { app, shell } from "electron";
 import { autoUpdater } from "electron-updater";
 import { moduleLogger } from "./logger";
+import {
+  friendlyUpdateError,
+  isSignatureError,
+  needsManualInstall,
+  releasePageUrl,
+} from "./update-links";
 
 const log = moduleLogger("updater");
 
@@ -14,14 +20,17 @@ const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000; // 4 hours
 
 export type UpdateStatus =
   | { status: "checking" }
-  | { status: "available"; version: string }
+  /** `manual`: this build cannot install it by itself; the user downloads it. */
+  | { status: "available"; version: string; manual?: boolean }
   | { status: "not-available" }
   | { status: "downloading"; percent: number }
   | { status: "downloaded"; version: string }
-  | { status: "error"; message: string };
+  | { status: "error"; message: string; manual?: boolean; version?: string };
 
 type StatusCallback = (s: UpdateStatus) => void;
 let onStatus: StatusCallback | null = null;
+/** The newest version the last check found, so an error can still point at its download page. */
+let lastVersion = "";
 
 export function setUpdateStatusCallback(cb: StatusCallback): void {
   onStatus = cb;
@@ -39,12 +48,13 @@ export function initAutoUpdater(): void {
   }
 
   autoUpdater.logger = log;
-  autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true;
-
-  // Skip code-signature validation for unsigned builds (macOS).
-  // Without this, electron-updater rejects updates because the .app bundle
-  // has no valid code signature.
+  // macOS builds are not code-signed, and Squirrel.Mac refuses to install an
+  // unsigned update ("did not pass validation"). So there, only look: tell the
+  // user a new version exists and let them download it. Elsewhere, update in
+  // the background as before.
+  const manual = needsManualInstall(process.platform);
+  autoUpdater.autoDownload = !manual;
+  autoUpdater.autoInstallOnAppQuit = !manual;
   autoUpdater.allowDowngrade = true;
 
   autoUpdater.on("checking-for-update", () => {
@@ -53,8 +63,9 @@ export function initAutoUpdater(): void {
   });
 
   autoUpdater.on("update-available", (info) => {
-    log.info(`Update available: v${info.version}`);
-    emitStatus({ status: "available", version: info.version });
+    log.info(`Update available: v${info.version}${manual ? " (manual install)" : ""}`);
+    lastVersion = info.version;
+    emitStatus({ status: "available", version: info.version, manual });
   });
 
   autoUpdater.on("update-not-available", () => {
@@ -74,7 +85,12 @@ export function initAutoUpdater(): void {
 
   autoUpdater.on("error", (err) => {
     log.warn("Auto-updater error:", err.message);
-    emitStatus({ status: "error", message: err.message });
+    emitStatus({
+      status: "error",
+      message: friendlyUpdateError(err.message),
+      manual: manual || isSignatureError(err.message),
+      version: lastVersion || undefined,
+    });
   });
 
   // Initial check (delayed to avoid startup contention)
@@ -111,4 +127,9 @@ export async function checkForUpdateManual(): Promise<{ triggered: boolean }> {
 /** Install the downloaded update immediately (quit & install). */
 export function quitAndInstall(): void {
   autoUpdater.quitAndInstall();
+}
+
+/** Open the download page of a release in the browser (the manual way to update). */
+export async function openReleasePage(version?: string): Promise<void> {
+  await shell.openExternal(releasePageUrl(version || lastVersion));
 }
