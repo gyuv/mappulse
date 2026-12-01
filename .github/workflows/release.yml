@@ -33,6 +33,13 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
 
+      # node-gyp compiles native modules for Electron when no prebuilt exists,
+      # and it needs Python's distutils, which Python 3.12 removed. The runner's
+      # default Python is now 3.12, so pin one that still has it.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
       - name: Install dependencies
         run: npm ci
 
