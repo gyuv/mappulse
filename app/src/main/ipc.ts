@@ -30,7 +30,12 @@ import { runDetectors, type DetectorReport } from "./scraper/detectors";
 import { startMcpHttpServer, type McpHttpHandle } from "./mcp/http-server";
 import type { McpBackend } from "./mcp/tools";
 import { moduleLogger } from "./logger";
-import { checkForUpdateManual, quitAndInstall, setUpdateStatusCallback } from "./updater";
+import {
+  checkForUpdateManual,
+  openReleasePage,
+  quitAndInstall,
+  setUpdateStatusCallback,
+} from "./updater";
 
 const execFileAsync = promisify(execFile);
 
@@ -669,6 +674,10 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
   ipcMain.handle("app:installUpdate", () => {
     quitAndInstall();
   });
+
+  ipcMain.handle("app:openReleasePage", (_e, version?: string) =>
+    openReleasePage(typeof version === "string" ? version : undefined)
+  );
 
   // Forward updater status events to the renderer
   setUpdateStatusCallback((status) => {

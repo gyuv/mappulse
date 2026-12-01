@@ -86,6 +86,7 @@ function callApi<T>(fn: (api: ApiInterface) => Promise<T>): Promise<T> {
 export const api = {
   startScrape: (req: ScrapeRequest): Promise<Job> => callApi((a) => a.startScrape(req)),
   getJobs: (): Promise<Job[]> => callApi((a) => a.getJobs()),
+  openReleasePage: (version?: string): Promise<void> => callApi((a) => a.openReleasePage(version)),
   groupJobs: (jobIds: string[], name: string): Promise<{ campaignId: string; count: number }> =>
     callApi((a) => a.groupJobs(jobIds, name)),
   ungroupCampaign: (id: string): Promise<number> => callApi((a) => a.ungroupCampaign(id)),
