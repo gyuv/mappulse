@@ -71,6 +71,8 @@ export interface LiveScanState {
   failureReason: string | null;
   resumeAt: string | null;
   keyword: string;
+  /** The settings the opened job was started with, to fill the New Scan form. */
+  config: Job["data"] | null;
   transport: string;
   browser: string;
   plannedByKeyword: Record<string, number>;
@@ -98,6 +100,7 @@ const empty = (): LiveScanState => ({
   failureReason: null,
   resumeAt: null,
   keyword: "",
+  config: null,
   transport: "",
   browser: "",
   plannedByKeyword: {},
@@ -233,6 +236,7 @@ export async function openJob(job: Job): Promise<void> {
     failureReason: job.data?.failure_reason ?? null,
     resumeAt: job.data?.resume_at ?? null,
     keyword: job.data?.keywords?.[0] ?? "",
+    config: job.data ?? null,
     plannedByKeyword: planned,
     tiles: map,
     summary,
