@@ -89,6 +89,11 @@ export const AreaCampaignStartSchema = z.object({
 
 export type AreaCampaignStartInput = z.infer<typeof AreaCampaignStartSchema>;
 
+export const GroupJobsSchema = z.object({
+  jobIds: z.array(z.string().uuid("Invalid job ID")).min(2, "Choose at least two jobs").max(500),
+  name: z.string().trim().min(1, "Give the campaign a name").max(150),
+});
+
 // ─── Job operations ─────────────────────────────────────────────────────────
 
 export const JobIdSchema = z.string().uuid("Invalid job ID");

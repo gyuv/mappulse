@@ -361,6 +361,10 @@ export interface CampaignDetailsInfo {
 
 /** The API the preload script exposes as `window.api`. */
 export interface ApiInterface {
+  /** Group existing jobs into one campaign (nothing is started or stopped). */
+  groupJobs(jobIds: string[], name: string): Promise<{ campaignId: string; count: number }>;
+  /** Take the jobs out of a campaign; the jobs and their leads are kept. Returns how many. */
+  ungroupCampaign(id: string): Promise<number>;
   searchBoundary(query: string): Promise<BoundaryCandidate[]>;
   planCampaign(
     area: unknown,

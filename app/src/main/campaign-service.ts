@@ -49,7 +49,13 @@ export interface CampaignRequest {
 
 /** What the service needs from the app. */
 export interface CampaignPorts {
-  jobs: { all(): JobRecord[] };
+  jobs: {
+    all(): JobRecord[];
+    /** One job, if it exists. Needed to group existing jobs. */
+    get?(id: string): JobRecord | undefined;
+    /** Merge fields into a job's data; a field set to undefined is removed. */
+    patch?(id: string, data: Partial<JobData>): void;
+  };
   summary(jobId: string): JobSummary | null;
   /** Validate, save and start one job (the same path as a scan started by hand). */
   start(request: Record<string, unknown>, extra: Partial<JobData>): JobRecord;
@@ -57,7 +63,11 @@ export interface CampaignPorts {
   resume(jobId: string): boolean;
   cancel(jobId: string): void;
   /** Where a campaign's area outline is kept. */
-  store?: { put(rec: CampaignRecord): void; get(id: string): CampaignRecord | undefined };
+  store?: {
+    put(rec: CampaignRecord): void;
+    get(id: string): CampaignRecord | undefined;
+    delete?(id: string): void;
+  };
   /** Every lead of one job. */
   entries?(jobId: string): Entry[];
   /** Tile coverage of one job. */
@@ -141,6 +151,8 @@ export interface CampaignCoverage {
 const OUTLINE_TOLERANCE_KM = 0.1;
 
 export const MAX_CHUNKS = 200;
+/** Most jobs one campaign may group by hand. */
+export const MAX_GROUPED_JOBS = 500;
 export const MAX_RADIUS_M = 50_000;
 const MIN_RADIUS_M = 100;
 
@@ -390,6 +402,72 @@ export class CampaignService {
     const children = this.children(campaignId);
     if (children.length === 0) return null;
     return { ...this.summarise(children), children };
+  }
+
+  /**
+   * Group jobs that already exist into a campaign, so they are viewed,
+   * paused, resumed and exported together. Nothing is started or stopped:
+   * the jobs only gain a shared campaign id.
+   */
+  group(jobIds: string[], name: string): { campaignId: string; jobs: JobRecord[] } {
+    const title = name?.trim();
+    if (!title) throw new Error("Give the campaign a name");
+    const ids = [...new Set(jobIds)];
+    if (ids.length < 2) throw new Error("Choose at least two jobs to group");
+    if (ids.length > MAX_GROUPED_JOBS)
+      throw new Error(`A campaign can group at most ${MAX_GROUPED_JOBS} jobs`);
+    const store = this.ports.jobs;
+    if (!store.get || !store.patch) throw new Error("Grouping jobs is not available here");
+
+    const jobs = ids.map((id) => {
+      const job = store.get!(id);
+      if (!job) throw new Error(`Job ${id} was not found`);
+      if (job.data.campaign_id)
+        throw new Error(`"${job.name}" already belongs to a campaign. Ungroup it first.`);
+      return job;
+    });
+
+    const campaignId = crypto.randomUUID();
+    jobs.forEach((job, index) =>
+      store.patch!(job.id, {
+        campaign_id: campaignId,
+        campaign_name: title,
+        campaign_chunk: job.name || `Job ${index + 1}`,
+        campaign_index: index,
+      })
+    );
+
+    const keywords = [...new Set(jobs.flatMap((j) => j.data.keywords ?? []))];
+    this.ports.store?.put({
+      id: campaignId,
+      name: title,
+      date: new Date().toISOString(),
+      data: {
+        keywords,
+        strategy: jobs[0]!.data.strategy ?? "standard",
+        chunk_count: jobs.length,
+      },
+    });
+    return {
+      campaignId,
+      jobs: jobs.map((j) => ({ ...j, data: { ...j.data, campaign_id: campaignId } })),
+    };
+  }
+
+  /** Take the jobs out of a campaign. The jobs and their leads are kept. Returns how many. */
+  ungroup(campaignId: string): number {
+    const store = this.ports.jobs;
+    if (!store.patch) throw new Error("Ungrouping is not available here");
+    const children = this.children(campaignId);
+    for (const job of children)
+      store.patch(job.id, {
+        campaign_id: undefined,
+        campaign_name: undefined,
+        campaign_chunk: undefined,
+        campaign_index: undefined,
+      });
+    this.ports.store?.delete?.(campaignId);
+    return children.length;
   }
 
   /** Pause every chunk that is running or waiting. Returns how many were paused. */

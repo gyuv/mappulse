@@ -18,7 +18,7 @@ import { buildJob } from "./jobs-service";
 import { CampaignService } from "./campaign-service";
 import { fileStem, writeCampaignCsv } from "./campaign-export";
 import { searchBoundaries } from "./geo-search";
-import { AreaCampaignStartSchema, CampaignStartSchema } from "./schemas";
+import { AreaCampaignStartSchema, CampaignStartSchema, GroupJobsSchema } from "./schemas";
 import { CampaignStore } from "./store/campaigns";
 import { SATURATION_MIN_IN_TILE } from "./scraper/grid-scan";
 import { MAX_RESULTS_PER_SEARCH } from "./scraper/search-job";
@@ -282,7 +282,11 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
   // runs them one after another (or as many at once as the user allows).
   const campaignStore = new CampaignStore(DB_PATH);
   const campaigns = new CampaignService({
-    jobs: { all: () => jobStore!.all() },
+    jobs: {
+      all: () => jobStore!.all(),
+      get: (id) => jobStore!.get(id),
+      patch: (id, data) => jobStore!.updateData(id, data),
+    },
     store: campaignStore,
     summary: (id) => scanStore?.summary(id) ?? null,
     // Page through the checkpoint instead of holding one huge read open.
@@ -359,6 +363,13 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
       outsideArea: merged.outsideArea,
     };
   });
+  ipcMain.handle("campaign:group", (_e, jobIds: unknown, name: unknown) => {
+    const parsed = GroupJobsSchema.safeParse({ jobIds, name });
+    if (!parsed.success) throw new Error(parsed.error.issues.map((i) => i.message).join("; "));
+    const made = campaigns.group(parsed.data.jobIds, parsed.data.name);
+    return { campaignId: made.campaignId, count: made.jobs.length };
+  });
+  ipcMain.handle("campaign:ungroup", (_e, id: string) => campaigns.ungroup(String(id)));
   ipcMain.handle("campaign:list", () => campaigns.list());
   ipcMain.handle("campaign:pause", (_e, id: string) => campaigns.pause(String(id)));
   ipcMain.handle("campaign:resume", (_e, id: string) => campaigns.resume(String(id)));

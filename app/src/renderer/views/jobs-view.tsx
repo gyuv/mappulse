@@ -1,9 +1,10 @@
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronDown,
   ChevronRight,
   Download,
   Eye,
+  Group,
   Loader2,
   Map as MapIcon,
   MessageSquare,
@@ -14,12 +15,23 @@ import {
   Search,
   Square,
   Trash2,
+  Ungroup,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ResultsDialog } from "@/components/results-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -135,6 +147,57 @@ export function JobsView({ onNavigate }: { onNavigate: (view: View) => void }) {
     }
   };
 
+  const queryClient = useQueryClient();
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [groupOpen, setGroupOpen] = useState(false);
+  const [groupName, setGroupName] = useState("");
+  const [grouping, setGrouping] = useState(false);
+  // Only jobs that are not in a campaign yet can be picked.
+  const groupable = (jobs ?? []).filter((j) => !j.data?.campaign_id);
+  const toggleSelected = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  // Drop a pick when its job is deleted or joins a campaign.
+  useEffect(() => {
+    setSelected((prev) => {
+      const ids = new Set(groupable.map((j) => j.id));
+      const next = new Set([...prev].filter((id) => ids.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [jobs]);
+  const allSelected = groupable.length > 0 && groupable.every((j) => selected.has(j.id));
+
+  const openGroupDialog = () => {
+    // Offer the first picked job's keyword as a starting name.
+    const first = (jobs ?? []).find((j) => selected.has(j.id));
+    setGroupName(first?.data?.keywords?.[0] ? `${first.data.keywords[0]} campaign` : "");
+    setGroupOpen(true);
+  };
+  const confirmGroup = async () => {
+    setGrouping(true);
+    try {
+      // Keep the order they appear in the list, oldest scan first.
+      const ids = (jobs ?? [])
+        .filter((j) => selected.has(j.id))
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .map((j) => j.id);
+      const made = await api.groupJobs(ids, groupName);
+      toast.success(`Grouped ${made.count} jobs into "${groupName.trim()}"`);
+      setSelected(new Set());
+      setGroupOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ["jobs"] });
+      void queryClient.invalidateQueries({ queryKey: ["campaigns"] });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setGrouping(false);
+    }
+  };
+
   const jobIndex = new Map((jobs ?? []).map((j, i) => [j.id, i] as const));
   const rows = groupJobs(jobs ?? []);
   const [openCampaigns, setOpenCampaigns] = useState<Set<string>>(new Set());
@@ -152,7 +215,16 @@ export function JobsView({ onNavigate }: { onNavigate: (view: View) => void }) {
     const s = summaryOf(i);
     const hasLeads = (s?.places ?? 0) > 0;
     return (
-      <TableRow key={job.id}>
+      <TableRow key={job.id} data-state={selected.has(job.id) ? "selected" : undefined}>
+        <TableCell className="w-9 pr-0">
+          {!nested && !job.data?.campaign_id && (
+            <Checkbox
+              checked={selected.has(job.id)}
+              onCheckedChange={() => toggleSelected(job.id)}
+              aria-label={`Select ${job.name || "job"}`}
+            />
+          )}
+        </TableCell>
         <TableCell className={nested ? "pl-9 font-medium" : "font-medium"}>
           {nested ? (job.data?.campaign_chunk ?? job.name) : job.name || "Untitled"}
         </TableCell>
@@ -284,38 +356,101 @@ export function JobsView({ onNavigate }: { onNavigate: (view: View) => void }) {
             </Button>
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-[var(--radius-card)] bg-card shadow-[var(--shadow-card)]">
-            <Table className="min-w-[760px]">
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead className="text-xs">Name</TableHead>
-                  <TableHead className="text-xs">Started</TableHead>
-                  <TableHead className="text-xs">Status</TableHead>
-                  <TableHead className="text-xs">Progress</TableHead>
-                  <TableHead className="text-xs">Keywords</TableHead>
-                  <TableHead className="text-right text-xs">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((row) =>
-                  row.kind === "job" ? (
-                    renderJob(row.job)
-                  ) : (
-                    <CampaignRows
-                      key={row.id}
-                      row={row}
-                      open={openCampaigns.has(row.id)}
-                      onToggle={() => toggleCampaign(row.id)}
-                      renderJob={(j) => renderJob(j, true)}
-                      summaryOf={(j) => summaryOf(jobIndex.get(j.id) ?? 0)}
-                    />
-                  )
+          <>
+            {selected.size > 0 && (
+              <div className="mb-3 flex items-center gap-3 rounded-[var(--radius-control)] bg-[var(--color-fill-1)] px-3 py-2 text-xs">
+                <span className="tabular-nums">
+                  {selected.size} job{selected.size === 1 ? "" : "s"} selected
+                </span>
+                <Button size="sm" disabled={selected.size < 2} onClick={openGroupDialog}>
+                  <Group className="h-3.5 w-3.5" />
+                  Group as campaign
+                </Button>
+                {selected.size < 2 && (
+                  <span className="text-muted-foreground">Pick at least two.</span>
                 )}
-              </TableBody>
-            </Table>
-          </div>
+                <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+                  Clear
+                </Button>
+              </div>
+            )}
+            <div className="overflow-x-auto rounded-[var(--radius-card)] bg-card shadow-[var(--shadow-card)]">
+              <Table className="min-w-[760px]">
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="w-9 pr-0">
+                      {groupable.length > 1 && (
+                        <Checkbox
+                          checked={allSelected}
+                          onCheckedChange={(v) =>
+                            setSelected(
+                              v === true ? new Set(groupable.map((j) => j.id)) : new Set()
+                            )
+                          }
+                          aria-label="Select all ungrouped jobs"
+                        />
+                      )}
+                    </TableHead>
+                    <TableHead className="text-xs">Name</TableHead>
+                    <TableHead className="text-xs">Started</TableHead>
+                    <TableHead className="text-xs">Status</TableHead>
+                    <TableHead className="text-xs">Progress</TableHead>
+                    <TableHead className="text-xs">Keywords</TableHead>
+                    <TableHead className="text-right text-xs">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((row) =>
+                    row.kind === "job" ? (
+                      renderJob(row.job)
+                    ) : (
+                      <CampaignRows
+                        key={row.id}
+                        row={row}
+                        open={openCampaigns.has(row.id)}
+                        onToggle={() => toggleCampaign(row.id)}
+                        renderJob={(j) => renderJob(j, true)}
+                        summaryOf={(j) => summaryOf(jobIndex.get(j.id) ?? 0)}
+                      />
+                    )
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          </>
         )}
       </div>
+
+      <Dialog open={groupOpen} onOpenChange={(o) => !grouping && setGroupOpen(o)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Group as campaign</DialogTitle>
+            <DialogDescription>
+              The {selected.size} selected jobs are shown, paused, resumed and exported together.
+              Nothing is started or stopped, and you can ungroup them later.
+            </DialogDescription>
+          </DialogHeader>
+          <Input
+            autoFocus
+            placeholder="Campaign name"
+            value={groupName}
+            onChange={(e) => setGroupName(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && groupName.trim() && void confirmGroup()}
+          />
+          <DialogFooter>
+            <Button variant="ghost" disabled={grouping} onClick={() => setGroupOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={grouping || groupName.trim().length === 0}
+              onClick={() => void confirmGroup()}
+            >
+              {grouping ? <Loader2 className="motion-safe:animate-spin" /> : <Group />}
+              Group
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <ResultsDialog
         jobId={resultsJob?.id ?? null}
@@ -341,6 +476,21 @@ function CampaignRows({
   summaryOf: (job: Job) => JobSummary | null | undefined;
 }) {
   const [busy, setBusy] = useState(false);
+  const queryClient = useQueryClient();
+  const ungroup = async () => {
+    if (!window.confirm("Ungroup these jobs? The jobs and their leads are kept.")) return;
+    setBusy(true);
+    try {
+      const n = await api.ungroupCampaign(row.id);
+      toast.success(`Ungrouped ${n} job${n === 1 ? "" : "s"}`);
+      void queryClient.invalidateQueries({ queryKey: ["jobs"] });
+      void queryClient.invalidateQueries({ queryKey: ["campaigns"] });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
   const status = campaignStatus(row.jobs);
   const sums = row.jobs.map(summaryOf);
   const total = (pick: (s: JobSummary) => number) =>
@@ -375,6 +525,7 @@ function CampaignRows({
   return (
     <>
       <TableRow className="bg-muted/40">
+        <TableCell className="w-9 pr-0" />
         <TableCell className="font-medium">
           <button
             type="button"
@@ -435,6 +586,9 @@ function CampaignRows({
                 Resume all
               </Button>
             )}
+            <IconButton title="Ungroup these jobs" disabled={busy} onClick={() => void ungroup()}>
+              <Ungroup className="h-3.5 w-3.5" />
+            </IconButton>
             {status !== "completed" && status !== "cancelled" && (
               <IconButton
                 title="Cancel the campaign"
