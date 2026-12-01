@@ -5,6 +5,10 @@
 import type {
   ApiEvent,
   ApiInterface,
+  AreaCampaignRequest,
+  BoundaryCandidate,
+  CampaignDetailsInfo,
+  CampaignPlanInfo,
   CampaignRequest,
   CampaignSummary,
   DetectorReport,
@@ -23,7 +27,13 @@ import type {
 
 export type {
   ApiInterface,
+  AreaCampaignRequest,
+  BoundaryCandidate,
   CampaignChunk,
+  CampaignCoverageInfo,
+  CampaignDetailsInfo,
+  CampaignPlanInfo,
+  GeoJsonOutline,
   CampaignRequest,
   CampaignSummary,
   ConfigField,
@@ -76,6 +86,19 @@ function callApi<T>(fn: (api: ApiInterface) => Promise<T>): Promise<T> {
 export const api = {
   startScrape: (req: ScrapeRequest): Promise<Job> => callApi((a) => a.startScrape(req)),
   getJobs: (): Promise<Job[]> => callApi((a) => a.getJobs()),
+  searchBoundary: (query: string): Promise<BoundaryCandidate[]> =>
+    callApi((a) => a.searchBoundary(query)),
+  planCampaign: (
+    area: unknown,
+    opts?: { strategy?: string; targetTiles?: number }
+  ): Promise<CampaignPlanInfo> => callApi((a) => a.planCampaign(area, opts)),
+  createCampaignFromArea: (
+    req: AreaCampaignRequest
+  ): Promise<{ campaignId: string; jobs: Job[]; plan: CampaignPlanInfo }> =>
+    callApi((a) => a.createCampaignFromArea(req)),
+  getCampaignDetails: (id: string): Promise<CampaignDetailsInfo | null> =>
+    callApi((a) => a.getCampaignDetails(id)),
+  exportCampaign: (id: string) => callApi((a) => a.exportCampaign(id)),
   createCampaign: (req: CampaignRequest): Promise<{ campaignId: string; jobs: Job[] }> =>
     callApi((a) => a.createCampaign(req)),
   listCampaigns: (): Promise<CampaignSummary[]> => callApi((a) => a.listCampaigns()),
