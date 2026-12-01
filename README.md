@@ -41,6 +41,8 @@ Get the latest build from the [Releases page](https://github.com/userisaziz/goog
 
 Releases up to v2.3.0 are named `MapReach-…`, the app's old name. Newer builds are named `GoogleMapsLeadsScraper-…`. It is the same app.
 
+**Updating.** Windows and Linux update in the background. On macOS the builds are not code-signed, and macOS refuses to install an unsigned update, so **Settings → Check for Updates** tells you a new version exists and opens its download page: download it and replace the app. Your jobs and leads are kept, because they live in `~/.gmaps-scraper/`, not in the app.
+
 **The first launch shows a security warning.** The builds are not code-signed, so macOS and Windows warn you. This is normal for open-source apps and takes one extra click to get past: see [Installation troubleshooting](docs/INSTALL-TROUBLESHOOTING.md).
 
 ## Use it in five steps
@@ -74,11 +76,24 @@ Name, category, phone, website, **emails found on the business's own site**, ful
 
 ## Scan a whole city
 
-To cover a city or a larger area, open **Campaigns**. Type a place, check its outline on the map, and the app splits it into chunks that run one after another. You see the chunk count and a time estimate before anything starts, follow every chunk on one map, and export one CSV with each business once. [How campaigns work](docs/CAMPAIGNS_PLAN.md).
+One scan is one circle. To cover a city or a larger area, use a **campaign**: one area scanned as a group of scans that run one after another.
+
+1. Open **Campaigns**, give it a name and keywords.
+2. Type a place (its outline comes from OpenStreetMap) or load a GeoJSON file, and check the outline on the map.
+3. The app shows how many chunks it needs, how many tile searches that is and roughly how long it would take, before anything starts. Press **Start campaign**.
+4. Follow every chunk on one map, check the **coverage** (including full tiles that could not be split finer, where businesses may be missing), pause or resume them all, and export **one CSV** with each business once, only those inside the outline.
+
+You can also group scans you already made: in **Jobs**, tick two or more and press **Group as campaign**. **Ungroup** takes them apart again; nothing is started or stopped, and your leads are kept.
+
+Scans run as many at a time as **Settings → Plugins → Scans at once** allows (default 1), so a long list does not overload your computer or make Google push back sooner.
+
+A whole province is far too many searches: the app refuses an area that needs more than 200 chunks. Start with a city, check the results, then add the larger towns. [How campaigns work, and their limits](docs/CAMPAIGNS_PLAN.md).
 
 ## For AI agents
 
-The app can serve [MCP](https://modelcontextprotocol.io) on your own computer, so an agent such as Claude Code can find and filter leads, export them, and start, pause or stop scans, including whole-city campaigns. It is off until you turn it on in **Settings → Plugins → AI agents**, which also copies the connection command with your token.
+The app can serve [MCP](https://modelcontextprotocol.io) on your own computer, so an agent such as Claude Code can find and filter leads, export them, and start, pause or stop scans. It is off until you turn it on in **Settings → Plugins → AI agents**, which also copies the connection command with your token.
+
+For a whole city the agent can call `plan_campaign` (size and time for a place, starts nothing), `start_campaign` (by place name, or from circles you chose), `campaign_coverage`, and `export_campaign`, plus pause, resume and cancel. [The full list](docs/CAMPAIGNS_PLAN.md).
 
 ## Build it yourself
 
