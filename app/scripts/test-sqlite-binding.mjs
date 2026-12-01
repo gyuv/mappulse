@@ -24,14 +24,17 @@ rmSync(work, { recursive: true, force: true });
 cpSync(path.join(root, "node_modules", "better-sqlite3"), work, { recursive: true });
 rmSync(path.join(work, "build"), { recursive: true, force: true });
 try {
-  execFileSync(path.join(root, "node_modules", ".bin", "prebuild-install"), ["--runtime", "node", "--target", process.versions.node], {
+  // Run the tools' JavaScript entry points with this Node. node_modules/.bin/<tool>
+  // is a shell script on macOS and Linux but a .cmd file on Windows, which
+  // execFileSync cannot start.
+  execFileSync(process.execPath, [path.join(root, "node_modules", "prebuild-install", "bin.js"), "--runtime", "node", "--target", process.versions.node], {
     cwd: work,
     stdio: "inherit",
   });
 } catch {
   // No prebuilt for this Node version: compile (needs a C++ toolchain, ~1 min).
   console.log("No prebuilt binding; compiling with node-gyp…");
-  execFileSync(path.join(root, "node_modules", ".bin", "node-gyp"), ["rebuild", "--release"], { cwd: work, stdio: "inherit" });
+  execFileSync(process.execPath, [path.join(root, "node_modules", "node-gyp", "bin", "node-gyp.js"), "rebuild", "--release"], { cwd: work, stdio: "inherit" });
 }
 mkdirSync(outDir, { recursive: true });
 cpSync(path.join(work, "build", "Release", "better_sqlite3.node"), binding);
