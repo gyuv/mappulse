@@ -6,6 +6,8 @@ export type { ApiInterface };
 
 const api: ApiInterface = {
   startScrape: (req) => ipcRenderer.invoke("scrape:start", req),
+  groupJobs: (jobIds, name) => ipcRenderer.invoke("campaign:group", jobIds, name),
+  ungroupCampaign: (id) => ipcRenderer.invoke("campaign:ungroup", id),
   searchBoundary: (query) => ipcRenderer.invoke("campaign:boundary", query),
   planCampaign: (area, opts) => ipcRenderer.invoke("campaign:plan", area, opts),
   createCampaignFromArea: (req) => ipcRenderer.invoke("campaign:createFromArea", req),

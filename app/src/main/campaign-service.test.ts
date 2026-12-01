@@ -431,3 +431,117 @@ describe("CampaignService.coverage", () => {
     expect(new CampaignService(areaApp().ports).coverage("nope")).toBeNull();
   });
 });
+
+// ─── Grouping existing jobs ─────────────────────────────────────────────────
+
+describe("CampaignService.group and ungroup", () => {
+  function groupApp() {
+    const jobs: JobRecord[] = ["a", "b", "c"].map((id, i) => ({
+      id,
+      name: `Cafes in ${id.toUpperCase()}`,
+      date: new Date(2026, 0, 1, 0, 0, i).toISOString(),
+      status: "completed",
+      data: { keywords: i === 2 ? ["bakery"] : ["cafe", "coffee"], strategy: "quick" },
+    }));
+    const records = new Map<string, CampaignRecord>();
+    const calls: string[] = [];
+    const ports: CampaignPorts = {
+      jobs: {
+        all: () => jobs,
+        get: (id) => jobs.find((j) => j.id === id),
+        patch: (id, data) => {
+          const job = jobs.find((j) => j.id === id)!;
+          job.data = { ...job.data, ...data };
+          // Like the real store: a field set to undefined disappears.
+          job.data = JSON.parse(JSON.stringify(job.data)) as JobData;
+        },
+      },
+      summary: () => null,
+      start: () => {
+        throw new Error("grouping must not start jobs");
+      },
+      pause: (id) => void calls.push(`pause ${id}`),
+      resume: (id) => (calls.push(`resume ${id}`), true),
+      cancel: (id) => void calls.push(`cancel ${id}`),
+      store: {
+        put: (r) => void records.set(r.id, r),
+        get: (id) => records.get(id),
+        delete: (id) => void records.delete(id),
+      },
+    };
+    return { svc: new CampaignService(ports), jobs, records, calls };
+  }
+
+  it("gives the jobs a shared campaign id, a chunk name and a position, and starts nothing", () => {
+    const { svc, jobs, records } = groupApp();
+    const { campaignId } = svc.group(["b", "a"], "  Dubai cafes ");
+
+    expect(jobs[0]!.data).toMatchObject({
+      campaign_id: campaignId,
+      campaign_name: "Dubai cafes",
+      campaign_chunk: "Cafes in A",
+      campaign_index: 1,
+    });
+    expect(jobs[1]!.data.campaign_index).toBe(0); // the order they were chosen in
+    expect(jobs[2]!.data.campaign_id).toBeUndefined(); // c was not chosen
+    expect(records.get(campaignId)!.data).toMatchObject({
+      chunk_count: 2,
+      keywords: ["cafe", "coffee"],
+    });
+    expect(records.get(campaignId)!.data.area_geojson).toBeUndefined();
+  });
+
+  it("the grouped jobs then show up as one campaign that can be paused together", () => {
+    const { svc, jobs, calls } = groupApp();
+    const { campaignId } = svc.group(["a", "b", "c"], "All");
+    jobs[0]!.status = "running";
+    jobs[1]!.status = "queued";
+
+    expect(svc.list().map((c) => [c.name, c.jobs.total])).toEqual([["All", 3]]);
+    expect(svc.get(campaignId)!.children.map((j) => j.id)).toEqual(["a", "b", "c"]);
+    expect(svc.pause(campaignId)).toBe(2);
+    expect(calls).toEqual(["pause a", "pause b"]);
+    // The keywords of every job are kept for the campaign record.
+  });
+
+  it("refuses a name that is empty, fewer than two jobs, an unknown job, or a job already grouped", () => {
+    const { svc, records } = groupApp();
+    expect(() => svc.group(["a", "b"], "   ")).toThrow(/name/i);
+    expect(() => svc.group(["a"], "X")).toThrow(/at least two/i);
+    expect(() => svc.group(["a", "a"], "X")).toThrow(/at least two/i); // duplicates count once
+    expect(() => svc.group(["a", "zzz"], "X")).toThrow(/zzz.*not found/i);
+    expect(records.size).toBe(0);
+
+    svc.group(["a", "b"], "First");
+    expect(() => svc.group(["b", "c"], "Second")).toThrow(/already belongs to a campaign/i);
+  });
+
+  it("is all or nothing: a bad job in the list changes none of them", () => {
+    const { svc, jobs } = groupApp();
+    expect(() => svc.group(["a", "b", "zzz"], "X")).toThrow();
+    expect(jobs.every((j) => j.data.campaign_id === undefined)).toBe(true);
+  });
+
+  it("ungroup removes the campaign fields, keeps the jobs, and deletes the saved record", () => {
+    const { svc, jobs, records } = groupApp();
+    const { campaignId } = svc.group(["a", "b"], "Temp");
+    expect(svc.ungroup(campaignId)).toBe(2);
+
+    for (const j of jobs.slice(0, 2)) {
+      expect(j.data.campaign_id).toBeUndefined();
+      expect(j.data.campaign_name).toBeUndefined();
+      expect(j.data.keywords).toBeDefined(); // the job's own data is untouched
+    }
+    expect(records.size).toBe(0);
+    expect(svc.list()).toEqual([]);
+    expect(svc.ungroup(campaignId)).toBe(0); // nothing left to ungroup
+
+    // The same jobs can be grouped again afterwards.
+    expect(() => svc.group(["a", "b"], "Again")).not.toThrow();
+  });
+
+  it("explains when the app cannot group", () => {
+    const app = areaApp(); // its jobs port has no get/patch
+    expect(() => new CampaignService(app.ports).group(["x", "y"], "N")).toThrow(/not available/i);
+  });
+});
