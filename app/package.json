@@ -1,6 +1,6 @@
 {
   "name": "gmaps-scraper-desktop",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "description": "Google Maps Leads Scraper — tile-by-tile business lead extraction",
   "main": "dist/main/index.js",
   "private": true,
