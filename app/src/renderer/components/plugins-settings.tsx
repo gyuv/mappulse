@@ -656,7 +656,7 @@ function McpCard({
       const token = await api.getMcpToken();
       const url = status?.url ?? `http://127.0.0.1:${settings.mcp.port}/mcp`;
       await copy(
-        `claude mcp add --transport http google-maps-leads ${url} --header "Authorization: Bearer ${token}"`,
+        `claude mcp add --transport http mappulse ${url} --header "Authorization: Bearer ${token}"`,
         "Claude Code command"
       );
     } catch (err) {
@@ -670,7 +670,7 @@ function McpCard({
       JSON.stringify(
         {
           mcpServers: {
-            "google-maps-leads": {
+            mappulse: {
               command: status.stdio.command,
               args: status.stdio.args,
               env: status.stdio.env,

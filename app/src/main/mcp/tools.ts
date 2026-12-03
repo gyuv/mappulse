@@ -121,7 +121,7 @@ export async function nominatimGeocode(
 ): Promise<{ lat: number; lon: number; label: string } | null> {
   const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`;
   const res = await fetch(url, {
-    headers: { "User-Agent": "GoogleMapsLeadsScraper-desktop/1.0", Accept: "application/json" },
+    headers: { "User-Agent": "MapPulse-desktop/1.0", Accept: "application/json" },
   });
   if (!res.ok) return null;
   const rows = (await res.json()) as Array<{ lat: string; lon: string; display_name: string }>;
@@ -131,7 +131,7 @@ export async function nominatimGeocode(
 
 export function createMcpServer(b: McpBackend): McpServer {
   const server = new McpServer(
-    { name: "google-maps-leads-scraper", version: b.version },
+    { name: "mappulse", version: b.version },
     {
       instructions:
         "Lead lists scraped from Google Maps by the user's desktop app. Use list_jobs to see scans, " +

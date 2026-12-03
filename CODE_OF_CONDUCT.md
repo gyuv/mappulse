@@ -36,7 +36,7 @@ Examples of unacceptable behavior:
 ## Enforcement
 
 Instances of unacceptable behavior may be reported to the project maintainers
-at [userisaziz@users.noreply.github.com](mailto:userisaziz@users.noreply.github.com).
+via [GitHub Issues](https://github.com/gyuv/mappulse/issues).
 All complaints will be reviewed and investigated and will result in a response
 that is deemed necessary and appropriate to the circumstances.
 

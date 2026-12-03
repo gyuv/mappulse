@@ -1,13 +1,14 @@
-appId: com.gosom.gmaps-scraper
-productName: Google Maps Leads Scraper
+appId: io.github.gyuv.mappulse
+productName: MapPulse
 publish:
   provider: github
-  owner: userisaziz
-  repo: google-maps-leads-scraper
+  owner: gyuv
+  repo: mappulse
   releaseType: release
 directories:
   output: release
   buildResources: build
+afterPack: scripts/after-pack.mjs
 files:
   - dist/**/*
   - node_modules/**/*
@@ -31,17 +32,11 @@ nsis:
   allowToChangeInstallationDirectory: true
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
-  artifactName: GoogleMapsLeadsScraper-Setup-${version}.exe
+  artifactName: MapPulse-Setup-${version}.exe
 mac:
   target:
-    - target: dmg
-      arch:
-        - x64
-        - arm64
-    - target: zip
-      arch:
-        - x64
-        - arm64
+    - dmg
+    - zip
   icon: build/icon.icns
   category: public.app-category.utilities
   extraResources:
@@ -55,13 +50,13 @@ linux:
         - x64
   icon: build/icon.png
   category: Utility
-  artifactName: GoogleMapsLeadsScraper-${version}.AppImage
+  artifactName: MapPulse-${version}.AppImage
   extraResources:
     - from: browsers/linux-${arch}
       to: playwright-browsers
       filter: ["**/*"]
 dmg:
-  artifactName: GoogleMapsLeadsScraper-${version}-${arch}.dmg
+  artifactName: MapPulse-${version}-${arch}.dmg
   contents:
     - x: 130
       y: 220

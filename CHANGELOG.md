@@ -1,11 +1,20 @@
 # 📜 Changelog
 
-All notable changes to "Google Maps Leads Scraper" will be documented in this file.
+All notable changes to **MapPulse** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
+
+## [1.0.0] - 2026-12-03
+
+### Added
+- **Rebranded to MapPulse** — New brand identity, app icon, desktop UI branding, and repository (`gyuv/mappulse`).
+- **Native macOS Intel (x64) & Apple Silicon (arm64) packaging fix** — Split macOS release builds by architecture and added native addon architecture verification so `better-sqlite3` and `impit` always match the target CPU architecture (fixing the `arm64` binary shipped inside `x64` macOS builds).
+
+### Notes
+- MapPulse v1.0.0 is forked from `userisaziz/google-maps-leads-scraper` v2.4.1 (MIT). Data directory moved to `~/.mappulse/` (with `MAPPULSE_DATA_DIR` / `GMAPS_DATA_DIR` overrides).
 
 ## [Unreleased]
 

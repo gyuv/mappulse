@@ -11,7 +11,11 @@ import path from "path";
 import { pathToFileURL } from "url";
 
 export function pluginDir(): string {
-  return process.env.GMAPS_PLUGIN_DIR || path.join(os.homedir(), ".gmaps-scraper", "plugins");
+  return (
+    process.env.MAPPULSE_PLUGIN_DIR ||
+    process.env.GMAPS_PLUGIN_DIR ||
+    path.join(os.homedir(), ".mappulse", "plugins")
+  );
 }
 
 /**

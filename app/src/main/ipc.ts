@@ -41,7 +41,10 @@ const execFileAsync = promisify(execFile);
 
 const log = moduleLogger("ipc");
 
-const DATA_DIR = path.join(os.homedir(), ".gmaps-scraper");
+const DATA_DIR =
+  process.env.MAPPULSE_DATA_DIR ||
+  process.env.GMAPS_DATA_DIR ||
+  path.join(os.homedir(), ".mappulse");
 const DATA_FOLDER = path.join(DATA_DIR, "data");
 const DB_PATH = path.join(DATA_DIR, "jobs.db");
 const TELEMETRY_DB_PATH = path.join(DATA_DIR, "telemetry.db");

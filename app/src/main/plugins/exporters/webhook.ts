@@ -60,7 +60,7 @@ export const webhookExporter: ExporterPlugin = {
     for await (const batch of source.batches(size)) {
       batchNo++;
       const body = JSON.stringify({
-        source: "google-maps-leads-scraper",
+        source: "mappulse",
         job: { id: source.jobId, name: source.jobName, total: source.total },
         batch: batchNo,
         leads: batch.map(toLead),

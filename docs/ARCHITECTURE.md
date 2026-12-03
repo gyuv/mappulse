@@ -51,7 +51,7 @@ Three layers, one process boundary, one file format in between (SQLite).
 
 ## 📂 Where your data lives
 
-Everything stays on your machine in `~/.gmaps-scraper/`:
+Everything stays on your machine in `~/.mappulse/`:
 
 | File | Holds |
 |------|-------|

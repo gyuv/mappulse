@@ -51,7 +51,7 @@ export async function searchBoundaries(
     "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&polygon_geojson=1" +
     `&polygon_threshold=0.002&q=${encodeURIComponent(q)}`;
   const res = await fetchFn(url, {
-    headers: { "User-Agent": "GoogleMapsLeadsScraper-desktop/1.0", Accept: "application/json" },
+    headers: { "User-Agent": "MapPulse-desktop/1.0", Accept: "application/json" },
   });
   if (!res.ok) throw new Error(`Place search failed (HTTP ${res.status}). Try again in a moment.`);
   const rows = (await res.json()) as NominatimRow[];

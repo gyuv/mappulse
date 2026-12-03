@@ -1,6 +1,6 @@
 /**
  * MCP over stdio, for clients that launch servers as a subprocess (Claude
- * Desktop, Cursor). Reads the same ~/.gmaps-scraper databases as the app.
+ * Desktop, Cursor). Reads the same ~/.mappulse databases as the app.
  * Read + export only: starting a scan needs the app's engine — for that,
  * enable the HTTP server in Settings → Plugins → MCP while the app is open.
  *
@@ -25,7 +25,10 @@ async function main(): Promise<void> {
   // Anything that logs to stdout would corrupt the JSON-RPC stream.
   // eslint-disable-next-line no-console -- redirecting, not logging
   console.log = console.error;
-  const dataDir = process.env.GMAPS_DATA_DIR || path.join(os.homedir(), ".gmaps-scraper");
+  const dataDir =
+    process.env.MAPPULSE_DATA_DIR ||
+    process.env.GMAPS_DATA_DIR ||
+    path.join(os.homedir(), ".mappulse");
   const jobs = new JobStore(path.join(dataDir, "jobs.db"));
   const places = new ScanStore(path.join(dataDir, "scan.db"));
   // No keychain outside Electron: encrypted secrets read as empty, so remote

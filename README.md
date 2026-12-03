@@ -1,16 +1,14 @@
 <div align="center">
 
-# Google Maps Leads Scraper
+# MapPulse
 
 **Get every business in an area from Google Maps into one CSV. Free, open source, runs on your computer.**
 
-[Download](https://github.com/userisaziz/google-maps-leads-scraper/releases/latest) · [Website](https://userisaziz.github.io/google-maps-leads-scraper/) · [Watch the video](https://youtu.be/yD84kDkaM4c) · [Buy me a coffee](https://buymeacoffee.com/azizadnan3p)
+[Download](https://github.com/gyuv/mappulse/releases/latest) · [Website](https://gyuv.github.io/mappulse/) · [Issues](https://github.com/gyuv/mappulse/issues)
 
-[![Stars](https://img.shields.io/github/stars/userisaziz/google-maps-leads-scraper?style=social)](https://github.com/userisaziz/google-maps-leads-scraper/stargazers)
-[![Release](https://img.shields.io/github/v/release/userisaziz/google-maps-leads-scraper)](https://github.com/userisaziz/google-maps-leads-scraper/releases)
+[![Stars](https://img.shields.io/github/stars/gyuv/mappulse?style=social)](https://github.com/gyuv/mappulse/stargazers)
+[![Release](https://img.shields.io/github/v/release/gyuv/mappulse)](https://github.com/gyuv/mappulse/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-
-[![Launch video: find every business, tile by tile](assets/launch-video-poster.jpg)](https://youtu.be/yD84kDkaM4c)
 
 </div>
 
@@ -22,7 +20,7 @@ For each business it then checks the business's own website for **emails and pho
 
 - **Free and open source** (MIT). No account, no licence key, no subscription.
 - **No AI, no paid API.** The scan is plain, readable code: it searches Google Maps the way a browser does, checks websites for contact details, and writes to a local database. **You** pick the area, the keywords, the strategy and when to pause or stop. Nothing is guessed by a model.
-- **Runs on your computer.** Your leads are stored on your machine in `~/.gmaps-scraper/`.
+- **Runs on your computer.** Your leads are stored on your machine in `~/.mappulse/`.
 - **Windows, macOS and Linux.**
 
 A real run: `cafes in Dubai`, 2.5 km, Quick strategy gave **224 unique leads, 88 with an email, in 106 seconds**.
@@ -43,18 +41,18 @@ A real run: `cafes in Dubai`, 2.5 km, Quick strategy gave **224 unique leads, 88
 
 ## Download
 
-Get the latest build from the [Releases page](https://github.com/userisaziz/google-maps-leads-scraper/releases/latest):
+Get the latest build from the [Releases page](https://github.com/gyuv/mappulse/releases/latest):
 
 | Your system | File |
 |---|---|
 | Windows | the `.exe` installer |
 | macOS, Apple Silicon (M1 and later) | the `.dmg` with `arm64` in the name |
-| macOS, Intel | the other `.dmg` |
+| macOS, Intel (`x64`) | the `.dmg` with `x64` in the name |
 | Linux | the `.AppImage` |
 
-Releases up to v2.3.0 are named `MapReach-…`, the app's old name. Newer builds are named `GoogleMapsLeadsScraper-…`. It is the same app.
+Builds are named `MapPulse-…` (e.g. `MapPulse-1.0.0-x64.dmg`).
 
-**Updating.** Windows and Linux update in the background. On macOS the builds are not code-signed, and macOS refuses to install an unsigned update, so **Settings → Check for Updates** tells you a new version exists and opens its download page: download it and replace the app. Your jobs and leads are kept, because they live in `~/.gmaps-scraper/`, not in the app.
+**Updating.** Windows and Linux update in the background. On macOS the builds are not code-signed, and macOS refuses to install an unsigned update, so **Settings → Check for Updates** tells you a new version exists and opens its download page: download it and replace the app. Your jobs and leads are kept, because they live in `~/.mappulse/`, not in the app.
 
 **The first launch shows a security warning.** The builds are not code-signed, so macOS and Windows warn you. This is normal for open-source apps and takes one extra click to get past: see [Installation troubleshooting](docs/INSTALL-TROUBLESHOOTING.md).
 
@@ -127,7 +125,7 @@ You do not need this. The scraper works on its own.
 If you want an agent to do the leads work for you, the app serves [MCP](https://modelcontextprotocol.io) on your own computer. An agent such as Claude Code can list and filter leads, export them, and start, pause, resume or cancel scans and campaigns. It is off until you turn it on in **Settings → Plugins → AI agents**, which also copies the connection command with your token:
 
 ```bash
-claude mcp add --transport http google-maps-leads http://127.0.0.1:7823/mcp \
+claude mcp add --transport http mappulse http://127.0.0.1:7823/mcp \
   --header "Authorization: Bearer <token>"
 ```
 
@@ -153,8 +151,8 @@ There is also a browserless Rust version of the engine in [`rust/mapreach`](rust
 You need Node.js 20+ and npm.
 
 ```bash
-git clone https://github.com/userisaziz/google-maps-leads-scraper.git
-cd google-maps-leads-scraper/app
+git clone https://github.com/gyuv/mappulse.git
+cd mappulse/app
 npm ci
 npm run dev
 ```
@@ -175,12 +173,12 @@ Run the tests with `npm test`, and typecheck, lint or package with the scripts i
 - [Changelog](CHANGELOG.md)
 - [Contributing](CONTRIBUTING.md)
 
-## Support
+## Acknowledgments
 
-The app is free and open source. If it saves you time, you can [buy me a coffee](https://buymeacoffee.com/azizadnan3p) to support development.
+MapPulse is built on the MIT-licensed [google-maps-leads-scraper](https://github.com/userisaziz/google-maps-leads-scraper) project, with native Intel macOS (`x64`) build fixes and the MapPulse brand.
 
 ## License
 
-[MIT](LICENSE) © 2026 Abdul Aziz.
+[MIT](LICENSE) © 2026 gyuv (upstream © 2026 Abdul Aziz).
 
 Scraping Google Maps may breach Google's terms of service. You are responsible for how you use the data and for following the laws that apply to you, including privacy and anti-spam rules when you contact the businesses you find.

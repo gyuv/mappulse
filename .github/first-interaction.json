@@ -1,7 +1,7 @@
 {
   "comments": [
     {
-      "body": "Hello! 👍 Thanks for opening your first pull request for **Google Maps Leads Scraper**. We appreciate your time and effort.\n\n**Before we review your PR:**\n\n1. Please ensure your PR follows the **[Contributing Guidelines](CONTRIBUTING.md)**\n2. Run `npm run lint && npm run format:check` to catch any style issues\n3. Make sure all tests pass: `npm test`\n4. Add a CHANGELOG entry under the new version in `CHANGELOG.md`\n\n**We'll review your PR within 48 hours** and provide feedback. Thanks again for contributing to making lead extraction 100% local and AI-free!\n\n---\n*🤖 This is an automated welcome message — maintainers will follow up personally.*"
+      "body": "Hello! 👍 Thanks for opening your first pull request for **MapPulse**. We appreciate your time and effort.\n\n**Before we review your PR:**\n\n1. Please ensure your PR follows the **[Contributing Guidelines](CONTRIBUTING.md)**\n2. Run `npm run lint && npm run format:check` to catch any style issues\n3. Make sure all tests pass: `npm test`\n4. Add a CHANGELOG entry under the new version in `CHANGELOG.md`\n\n**We'll review your PR within 48 hours** and provide feedback. Thanks again for contributing to making lead extraction 100% local and AI-free!\n\n---\n*🤖 This is an automated welcome message — maintainers will follow up personally.*"
     }
   ],
   "labels": [

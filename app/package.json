@@ -1,7 +1,7 @@
 {
-  "name": "gmaps-scraper-desktop",
-  "version": "2.4.1",
-  "description": "Google Maps Leads Scraper — tile-by-tile business lead extraction",
+  "name": "mappulse-desktop",
+  "version": "1.0.0",
+  "description": "MapPulse — tile-by-tile Google Maps business lead discovery and enrichment",
   "main": "dist/main/index.js",
   "private": true,
   "scripts": {
@@ -10,7 +10,9 @@
     "build": "npm run build:main && vite build",
     "bundle:browsers": "node scripts/bundle-browsers.mjs",
     "build:win": "npm run build && npm run bundle:browsers && electron-builder --win",
-    "build:mac": "npm run build && npm run bundle:browsers && electron-builder --mac",
+    "build:mac": "npm run build && npm run rebuild:native && npm run bundle:browsers && electron-builder --mac",
+    "build:mac:x64": "npm run build && npm run rebuild:native -- --arch=x64 && BUNDLE_TARGETS=mac-x64 npm run bundle:browsers && electron-builder --mac --x64",
+    "build:mac:arm64": "npm run build && npm run rebuild:native -- --arch=arm64 && BUNDLE_TARGETS=mac-arm64 npm run bundle:browsers && electron-builder --mac --arm64",
     "build:linux": "npm run build && npm run bundle:browsers && electron-builder --linux",
     "build:all": "npm run build && npm run bundle:browsers && electron-builder --mac --win --linux",
     "rebuild:native": "electron-rebuild -f -w better-sqlite3",
@@ -88,18 +90,18 @@
     }
   },
   "license": "MIT",
-  "author": "Abdul Aziz",
-  "homepage": "https://userisaziz.github.io/google-maps-leads-scraper/",
+  "author": "gyuv",
+  "homepage": "https://gyuv.github.io/mappulse/",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/userisaziz/google-maps-leads-scraper.git"
+    "url": "git+https://github.com/gyuv/mappulse.git"
   },
   "bugs": {
-    "url": "https://github.com/userisaziz/google-maps-leads-scraper/issues"
+    "url": "https://github.com/gyuv/mappulse/issues"
   },
   "keywords": [
+    "mappulse",
     "google-maps",
-    "google-maps-scraper",
     "lead-generation",
     "web-scraping",
     "electron",

@@ -8,15 +8,13 @@ import {
 
 describe("releasePageUrl", () => {
   it("links to the release for a version, with or without a leading v", () => {
-    expect(releasePageUrl("2.4.1")).toBe(
-      "https://github.com/userisaziz/google-maps-leads-scraper/releases/tag/v2.4.1"
-    );
-    expect(releasePageUrl("v2.5.0")).toContain("/tag/v2.5.0");
-    expect(releasePageUrl("2.5.0-beta.1")).toContain("/tag/v2.5.0-beta.1");
+    expect(releasePageUrl("1.0.0")).toBe("https://github.com/gyuv/mappulse/releases/tag/v1.0.0");
+    expect(releasePageUrl("v1.1.0")).toContain("/tag/v1.1.0");
+    expect(releasePageUrl("1.1.0-beta.1")).toContain("/tag/v1.1.0-beta.1");
   });
 
   it("falls back to the latest release for a missing or odd version, never building a URL from it", () => {
-    const latest = "https://github.com/userisaziz/google-maps-leads-scraper/releases/latest";
+    const latest = "https://github.com/gyuv/mappulse/releases/latest";
     expect(releasePageUrl()).toBe(latest);
     expect(releasePageUrl("")).toBe(latest);
     expect(releasePageUrl("latest")).toBe(latest);
@@ -35,7 +33,7 @@ describe("needsManualInstall", () => {
 
 describe("signature errors", () => {
   const real =
-    "Code signature at URL file:///Users/x/Library/Caches/com.gosom.gmaps-scraper.ShipIt/update.abc/Google%20Maps%20Leads%20Scraper.app/ did not pass validation: code has no resources but signature indicates they must be present";
+    "Code signature at URL file:///Users/x/Library/Caches/io.github.gyuv.mappulse.ShipIt/update.abc/MapPulse.app/ did not pass validation: code has no resources but signature indicates they must be present";
 
   it("recognises the macOS refusal", () => {
     expect(isSignatureError(real)).toBe(true);

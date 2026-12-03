@@ -1,5 +1,5 @@
 /**
- * Plugin settings, persisted as JSON in ~/.gmaps-scraper/plugins.json.
+ * Plugin settings, persisted as JSON in ~/.mappulse/plugins.json.
  *
  * Exporter secrets (tokens, service-account keys) are encrypted with the OS
  * keychain via Electron's safeStorage when the caller provides a cipher, and

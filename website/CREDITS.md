@@ -44,12 +44,12 @@ Nothing on the page is invented. Each claim has a source in this repository:
   `cellSizeKmForZoom`, `MAX_BASE_CELLS = 2000`, `clipAndOrderCells`) and the cost plate in
   `app/src/renderer/components/scrape-config-panel.tsx`. The page's estimator is a transcription of that code and reproduces
   finished jobs exactly: 2.5 km at 25.2048 N → 36 tiles, 12 km at 26.304 N → 812 tiles, 10 km at 25.2 N → 569 tiles.
-- **Business, phone, email and search counts** — the app's own SQLite stores under `~/.gmaps-scraper`
+- **Business, phone, email and search counts** — the app's own SQLite stores under `~/.mappulse`
   (`jobs.db`, `scan.db`), read after the jobs ran.
 - **Chrome, Patchright, identities, 429/CAPTCHA handling, the pause-and-resume window** — `app/src/main/scraper/browser.ts`,
   `identity.ts`, `resilience.ts` and `README.md`.
-- **Artifact names, sizes and links** — `https://api.github.com/repos/userisaziz/google-maps-leads-scraper/releases/latest`
-  at runtime; the static text in the HTML is the same data for v2.3.0, in MiB.
+- **Artifact names, sizes and links** — `https://api.github.com/repos/gyuv/mappulse/releases/latest`
+  at runtime.
 - **The scan recording and its counts (`#watch`)** — `assets/scan-tiles.gif` / `.mp4`, recorded in the app; the
   52 / 5,200 / 224 / 210 / 88 / 106 s figures are the README's "What that run actually produced" table, read from `scan.db`.
 - **Strategies and CSV columns (`#spec`)** — `app/src/main/scraper/strategy.ts`, `grid.ts` (`planBaseTiles`,

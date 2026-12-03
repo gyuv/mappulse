@@ -28,7 +28,7 @@ npm run build:linux   # Linux AppImage
 npm run build:all     # everything
 ```
 
-Artifacts land in `app/release/` and are named `GoogleMapsLeadsScraper-…` (see [Website and releases](WEBSITE-AND-RELEASES.md)).
+Artifacts land in `app/release/` and are named `MapPulse-…` (see [Website and releases](WEBSITE-AND-RELEASES.md)).
 
 ### Test
 

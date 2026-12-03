@@ -15,11 +15,15 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            platform: win
+            script: build:win
           - os: macos-latest
-            platform: mac
+            script: build:mac:arm64
+            mac_arch: arm64
+          - os: macos-latest
+            script: build:mac:x64
+            mac_arch: x64
           - os: ubuntu-latest
-            platform: linux
+            script: build:linux
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -43,11 +47,16 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Ensure target-arch impit optional dependency is installed when cross-building macOS x64 on arm64.
+      - name: Install macOS target impit binding
+        if: matrix.mac_arch != ''
+        run: npm install --no-save --os=darwin --cpu=${{ matrix.mac_arch }} impit-darwin-${{ matrix.mac_arch }}
+
       # Never publish a release that fails its own checks.
       - name: Test
         run: npm run test
 
       - name: Build & publish
-        run: npm run build:${{ matrix.platform }} -- --publish always
+        run: npm run ${{ matrix.script }} -- --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,4 +1,4 @@
-# AGENTS.md: Google Maps Leads Scraper product page
+# AGENTS.md: MapPulse product page
 
 One file, `website/index.html`, with inline CSS and scripts, no libraries and no build step. It is an adaptation of the
 [8B IT support website template](https://github.com/8bsite/it-support-website-template) (MIT, kept in `TEMPLATE-LICENSE`);
@@ -13,7 +13,7 @@ the section loses the line, not the argument.
 
 - `website/index.html` — the page. GitHub Pages publishes this folder only (`.github/workflows/deploy.yml`, `path: website`).
 - `assets/screen-*.jpg` — the four app screenshots, **outside** `website/` on purpose: the site references them through
-  `https://raw.githubusercontent.com/userisaziz/google-maps-leads-scraper/main/assets/...` so one copy serves both the
+  `https://raw.githubusercontent.com/gyuv/mappulse/main/assets/...` so one copy serves both the
   README and the site. Move them and the page goes grey.
 - `website/icon.png` — the favicon, referenced as `./icon.png`.
 
@@ -32,13 +32,12 @@ Selectors the four live scripts use — rename in both the markup and the script
 - `section-script:contact` — `#contact .ct-panel .ct-code` `.m-icon-btn` `pre` `.ct-status`
 
 The estimator in `section-script:plans` is a transcription of `app/src/main/scraper/grid.ts`. If the app's tile maths
-changes, change both, then re-check it against finished jobs (`~/.gmaps-scraper/jobs.db`: `zoom`, `radius`, `lat` per
+changes, change both, then re-check it against finished jobs (`~/.mappulse/jobs.db`: `zoom`, `radius`, `lat` per
 job, and the tile count the job recorded). Known-good pairs: 2.5 km at 25.2048 N → 36 tiles; 12 km at 26.304 N → 812;
 10 km at 25.2 N → 569. The 2–10 leads-per-search range and the `searches = tiles × keywords` product come from the cost
 plate in `app/src/renderer/components/scrape-config-panel.tsx`; the app's estimate is what the page quotes, not a nicer one.
 
-`--color-5` is `#007aff`, the app's own blue, and is used only for non-text graphics (button dot, plus marks, slider,
-contact ring arc, focus outline) — it measures 3.61:1 against `--color-3`, so never set body or button text in it.
+`--color-1` is `#FAF8F3` (warm ivory canvas), `--color-2` is `#08090B` (obsidian ink and dark bands), `--color-3` is `#F1EEE6` (warm alabaster cards/alternating bands), and `--color-5` is `#CDF22B` (acid-lime accent for orbiting button dots, dark-band marks, and pill badges behind `#08090B` plus glyphs on light surfaces so contrast remains high).
 `--font-2` is the mono stack used for filenames, commands and counts.
 
 With reduced motion, and with JavaScript off, the page must read in full. It does: the gate leaves `data-8b-live` unset,
@@ -72,7 +71,7 @@ human decision:
 - Code signing. The page explains, in the owner's own words, that the builds are unsigned because nobody pays for an
   Apple certificate; the day that changes, `#contact` and the download rows' warnings change with it.
 - A license. The repository has none, so the page says "free" and "source on GitHub" and never says "open source" or "MIT".
-- Artifact names. v2.3.0 shipped as `MapReach-*`; `electron-builder.yml` now produces `GoogleMapsLeadsScraper-*`. The
+- Artifact names. `electron-builder.yml` produces `MapPulse-*`. The
   download rows read whatever the release actually contains, so this only matters for the README's hand-written commands.
 
 ## Known limits

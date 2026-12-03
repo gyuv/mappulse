@@ -1,4 +1,4 @@
-# 🤝 Contributing to Google Maps Leads Scraper
+# 🤝 Contributing to MapPulse
 
 Thanks for wanting to contribute! This project helps people extract structured business leads from Google Maps entirely locally — no APIs, no AI, no payments. Your contributions help keep it free and accessible.
 
@@ -7,12 +7,12 @@ Thanks for wanting to contribute! This project helps people extract structured b
 ## 💡 Quick ways to contribute
 
 ### ✅ Report a bug
-- Open a [new issue](https://github.com/userisaziz/google-maps-leads-scraper/issues) with "Bug:" prefix
+- Open a [new issue](https://github.com/gyuv/mappulse/issues) with "Bug:" prefix
 - Include: Google Maps keyword, radius, strategy, OS, Chrome version, and step-by-step reproduction
 - Attach scan.db or jobs.db if possible (strip sensitive data first)
 
 ### ✅ Suggest a feature
-- Open a [new issue](https://github.com/userisaziz/google-maps-leads-scraper/issues) with "Feature:" prefix
+- Open a [new issue](https://github.com/gyuv/mappulse/issues) with "Feature:" prefix
 - Describe: the problem, why it matters, how it would work
 - Mention if it's related to the "no AI, no API" philosophy
 
@@ -36,8 +36,8 @@ Thanks for wanting to contribute! This project helps people extract structured b
 
 ```bash
 # 1. Clone your fork
-git clone https://github.com/your-username/google-maps-leads-scraper.git
-cd google-maps-leads-scraper
+git clone https://github.com/your-username/mappulse.git
+cd mappulse
 
 # 2. Install dependencies
 cd app
@@ -141,12 +141,11 @@ If you benefit from this project, consider:
 2. **Tweet about it** — "100% local Google Maps lead scraper, no APIs, no AI, no monthly fees 🧵👇"
 3. **Share on Reddit** — r/webscraping, r/selfhosted, r/Entrepreneur
 4. **Write a blog post** — "How I built a local lead extraction tool"
-5. **Sponsor on GitHub** — `github.com/sponsors/userisaziz`
 
 ---
 
 <div align="center">
 
-<small>Questions? Open an issue or say hello on [Twitter](https://x.com/intent/user?screen_name=userisaziz).</small>
+<small>Questions? Open an issue on [GitHub](https://github.com/gyuv/mappulse/issues).</small>
 
 </div>

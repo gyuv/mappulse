@@ -1,6 +1,6 @@
 /**
  * Structured logging via electron-log.
- * Logs to file (~/Library/Logs/gmaps-scraper/main.log) and console.
+ * Logs to file (~/Library/Logs/mappulse-desktop/main.log) and console.
  * Provides child loggers per module for traceability.
  */
 import log from "electron-log/main";

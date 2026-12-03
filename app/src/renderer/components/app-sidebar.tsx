@@ -6,7 +6,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
-  Zap,
 } from "lucide-react";
 import { useState } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -47,12 +46,24 @@ export function AppSidebar({ active, onNavigate }: AppSidebarProps) {
         )}
       >
         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--color-accent)] text-[var(--color-accent-ink)] shadow-[var(--shadow-control)]">
-          <Zap className="h-[18px] w-[18px]" fill="currentColor" />
+          <svg
+            viewBox="0 0 24 24"
+            className="h-[18px] w-[18px]"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 21s-6-5.35-6-10a6 6 0 1 1 12 0c0 4.65-6 10-6 10Z" />
+            <path d="M8.5 11h1.8l1.2-2.6 1.5 5.2 1.2-2.6h1.3" stroke="#2EE59D" />
+          </svg>
         </div>
         {!collapsed && (
           <div className="flex min-w-0 flex-col leading-tight max-lg:hidden">
-            <span className="truncate text-sm font-semibold tracking-[-0.01em]">Google Maps</span>
-            <span className="truncate text-[11px] text-muted-foreground">Leads Scraper</span>
+            <span className="truncate text-sm font-semibold tracking-[-0.01em]">MapPulse</span>
+            <span className="truncate text-[11px] text-muted-foreground">Lead Discovery</span>
           </div>
         )}
       </div>

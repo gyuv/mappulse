@@ -10,7 +10,7 @@
  * on macOS the app says a new version exists and opens its download page.
  */
 
-const RELEASES = "https://github.com/userisaziz/google-maps-leads-scraper/releases";
+const RELEASES = "https://github.com/gyuv/mappulse/releases";
 
 /** The page for one release, or the latest release when the version is missing or odd. */
 export function releasePageUrl(version?: string): string {
