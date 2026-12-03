@@ -91,6 +91,12 @@ Name, category, phone, website, **emails found on the business's own site**, ful
 
 One scan is one circle. To cover a city or a larger area, use a **campaign**: one area scanned as a group of scans that run one after another.
 
+![Campaigns view: plan a city, follow its chunks on one map](assets/screen-campaigns.png)
+
+A running campaign on one map: each circle is a chunk, coloured by its state. The card shows completed, paused and cancelled chunks, the leads and emails found so far, and the coverage of planned tiles, with Resume all, Cancel and Export CSV.
+
+![A campaign in progress: chunks on the map, coverage and export](assets/screen-campaign-running.png)
+
 1. Open **Campaigns**, give it a name and keywords.
 2. Type a place (its outline comes from OpenStreetMap) or load a GeoJSON file, and check the outline on the map.
 3. The app shows how many chunks it needs, how many tile searches that is and roughly how long it would take, before anything starts. Press **Start campaign**.
