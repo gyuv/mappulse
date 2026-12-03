@@ -86,7 +86,7 @@ export function planChunks(area: Area, opts: PlanOptions = {}): ChunkPlan {
   const strategy: Strategy = isStrategy(opts.strategy) ? opts.strategy : "standard";
   const zoom = STRATEGIES[strategy].zoom;
   const target = Math.max(20, Math.floor(opts.targetTiles ?? DEFAULT_TARGET_TILES));
-  const maxChunks = opts.maxChunks ?? 200;
+  const maxChunks = opts.maxChunks ?? 2000;
 
   const b = areaBounds(area);
   const midLat = (b.minLat + b.maxLat) / 2;

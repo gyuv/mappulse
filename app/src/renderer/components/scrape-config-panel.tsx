@@ -1,5 +1,5 @@
-import { ChevronDown, Loader2, Play } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { ChevronDown, Loader2, Play, Search } from "lucide-react";
+import { useMemo, useState, type FormEvent } from "react";
 import { computeGridCellCount } from "@/components/grid-overlay";
 import { ProxyIndicator } from "@/components/proxy-indicator";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,8 @@ import {
 import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
 import { LANGUAGES } from "@/lib/languages";
-import { COUNTRIES } from "@/lib/countries";
+import { COUNTRIES, getStatesForCountry } from "@/lib/countries";
+import type { CampaignPlanInfo } from "@/lib/wails";
 import { cn } from "@/lib/utils";
 
 export interface ScrapeFormState {
@@ -116,10 +117,23 @@ const STRATEGY_OPTIONS: {
   },
 ];
 
+export type CoverageMode = "radius" | "state" | "city";
+
 interface ScrapeConfigPanelProps {
   form: ScrapeFormState;
   country?: string;
+  stateName?: string;
+  coverageMode?: CoverageMode;
+  cities?: string[];
+  citiesLoading?: boolean;
+  selectedCity?: string;
+  areaPlan?: CampaignPlanInfo | null;
+  areaLoading?: boolean;
+  areaError?: string | null;
   onSelectCountry?: (code: string) => void;
+  onSelectState?: (state: string) => void;
+  onChangeCoverageMode?: (mode: CoverageMode) => void;
+  onSelectCity?: (city: string) => void;
   onChange: (patch: Partial<ScrapeFormState>) => void;
   onSubmit: () => void;
   starting: boolean;
@@ -183,33 +197,64 @@ function FieldLabel(props: React.ComponentProps<typeof Label>) {
 export function ScrapeConfigPanel({
   form,
   country = "custom",
+  stateName = "",
+  coverageMode = "radius",
+  cities = [],
+  citiesLoading = false,
+  selectedCity = "",
+  areaPlan = null,
+  areaLoading = false,
+  areaError = null,
   onSelectCountry,
+  onSelectState,
+  onChangeCoverageMode,
+  onSelectCity,
   onChange,
   onSubmit,
   starting,
   running,
 }: ScrapeConfigPanelProps) {
+  const [cityFilter, setCityFilter] = useState("");
+  const [customCityInput, setCustomCityInput] = useState("");
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     onSubmit();
   };
 
+  const states = useMemo(
+    () => (country && country !== "custom" ? getStatesForCountry(country) : []),
+    [country]
+  );
+
+  const filteredCities = useMemo(() => {
+    const q = cityFilter.trim().toLowerCase();
+    const list = q ? cities.filter((c) => c.toLowerCase().includes(q)) : cities;
+    return list.slice(0, 250);
+  }, [cities, cityFilter]);
+
   const radiusLabel =
     form.radius >= 1000 ? `${(form.radius / 1000).toFixed(1)} km` : `${form.radius} m`;
 
+  const isAreaMode = coverageMode === "state" || coverageMode === "city";
+
   // Same planner as the engine, so the estimate matches what will run.
   const keywordCount = form.keywords.split("\n").filter((k) => k.trim()).length || 1;
-  const gridCells = computeGridCellCount(
-    parseFloat(form.lat) || 0,
-    parseFloat(form.lon) || 0,
-    form.radius,
-    form.zoom || 15
-  );
+  const gridCells = isAreaMode
+    ? (areaPlan?.totalTiles ?? 0)
+    : computeGridCellCount(
+        parseFloat(form.lat) || 0,
+        parseFloat(form.lon) || 0,
+        form.radius,
+        form.zoom || 15
+      );
   const totalSearches = gridCells * keywordCount;
   // Conservative yield: 2 to 10 unique leads per tile search after dedupe and the radius filter.
   const estLow = Math.round(totalSearches * 2);
   const estHigh = Math.round(totalSearches * 10);
   const fmt = (n: number) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n.toLocaleString());
+  const areaSubmitBlocked =
+    isAreaMode && (areaLoading || !areaPlan || areaPlan.tooMany || areaPlan.chunkCount === 0);
 
   return (
     <form
@@ -306,7 +351,14 @@ export function ScrapeConfigPanel({
           {onSelectCountry && (
             <div className="space-y-1.5">
               <FieldLabel>Country</FieldLabel>
-              <Select value={country} onValueChange={onSelectCountry}>
+              <Select
+                value={country}
+                onValueChange={(v) => {
+                  setCityFilter("");
+                  setCustomCityInput("");
+                  onSelectCountry(v);
+                }}
+              >
                 <SelectTrigger className="h-9 text-xs" aria-label="Country">
                   <SelectValue placeholder="Select a country" />
                 </SelectTrigger>
@@ -323,68 +375,246 @@ export function ScrapeConfigPanel({
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+          )}
+
+          {onSelectState && states.length > 0 && (
+            <div className="space-y-1.5">
+              <FieldLabel>State / Province</FieldLabel>
+              <Select
+                value={stateName || "__none__"}
+                onValueChange={(v) => {
+                  setCityFilter("");
+                  setCustomCityInput("");
+                  onSelectState(v === "__none__" ? "" : v);
+                }}
+              >
+                <SelectTrigger className="h-9 text-xs" aria-label="State">
+                  <SelectValue placeholder="Select a state" />
+                </SelectTrigger>
+                <SelectContent className="max-h-64">
+                  <SelectItem value="__none__" className="text-xs">
+                    All / Pick on map
+                  </SelectItem>
+                  {states.map((s) => (
+                    <SelectItem key={s.code + s.name} value={s.name} className="text-xs">
+                      {s.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          {onChangeCoverageMode && (
+            <div className="space-y-1.5">
+              <FieldLabel>Coverage mode</FieldLabel>
+              <Select
+                value={coverageMode}
+                onValueChange={(v) => onChangeCoverageMode(v as CoverageMode)}
+              >
+                <SelectTrigger className="h-9 text-xs" aria-label="Coverage mode">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="radius" className="text-xs">
+                    Single radius (around pin)
+                  </SelectItem>
+                  {stateName && (
+                    <SelectItem value="state" className="text-xs">
+                      Whole state (every corner)
+                    </SelectItem>
+                  )}
+                  <SelectItem value="city" className="text-xs">
+                    {stateName ? "City in state (every corner)" : "City / area (every corner)"}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
               <Hint>
-                Pick a country to jump the map there, then search a city above the map or click to
-                place the pin.
+                {coverageMode === "state"
+                  ? "Splits the full state outline into overlapping zones so every corner is searched and deduplicated."
+                  : coverageMode === "city"
+                    ? "Covers the entire selected city boundary corner-to-corner instead of a single circle."
+                    : "Pick a country/state to move the map, or click the map to set the pin."}
               </Hint>
             </div>
           )}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <FieldLabel htmlFor="lat">Latitude</FieldLabel>
-              <Input
-                id="lat"
-                type="number"
-                step="any"
-                value={form.lat}
-                onChange={(e) => onChange({ lat: e.target.value })}
-                className="h-9 text-xs"
-              />
+
+          {coverageMode === "city" && onSelectCity && (
+            <div className="space-y-2">
+              {stateName && (
+                <div className="space-y-1.5">
+                  <FieldLabel>City in {stateName}</FieldLabel>
+                  {citiesLoading ? (
+                    <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" /> Loading cities…
+                    </p>
+                  ) : cities.length > 0 ? (
+                    <>
+                      {cities.length > 15 && (
+                        <Input
+                          placeholder={`Filter ${cities.length} cities…`}
+                          value={cityFilter}
+                          onChange={(e) => setCityFilter(e.target.value)}
+                          className="h-8 text-xs"
+                        />
+                      )}
+                      <Select
+                        value={selectedCity || "__none__"}
+                        onValueChange={(v) => v !== "__none__" && onSelectCity(v)}
+                      >
+                        <SelectTrigger className="h-9 text-xs" aria-label="City">
+                          <SelectValue placeholder="Choose a city" />
+                        </SelectTrigger>
+                        <SelectContent className="max-h-64">
+                          <SelectItem value="__none__" className="text-xs">
+                            Choose a city…
+                          </SelectItem>
+                          {filteredCities.map((c) => (
+                            <SelectItem key={c} value={c} className="text-xs">
+                              {c}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </>
+                  ) : null}
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <FieldLabel htmlFor="custom-city">
+                  {cities.length > 0 ? "Or enter city / district name" : "City / district name"}
+                </FieldLabel>
+                <div className="flex gap-1.5">
+                  <Input
+                    id="custom-city"
+                    placeholder={stateName ? `e.g. Madurai` : "e.g. Austin"}
+                    value={customCityInput}
+                    onChange={(e) => setCustomCityInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && customCityInput.trim().length >= 2) {
+                        e.preventDefault();
+                        onSelectCity(customCityInput.trim());
+                      }
+                    }}
+                    className="h-9 text-xs"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-9 shrink-0"
+                    disabled={customCityInput.trim().length < 2 || areaLoading}
+                    onClick={() => onSelectCity(customCityInput.trim())}
+                  >
+                    <Search className="h-3.5 w-3.5" />
+                    Load
+                  </Button>
+                </div>
+              </div>
             </div>
-            <div className="space-y-1.5">
-              <FieldLabel htmlFor="lon">Longitude</FieldLabel>
-              <Input
-                id="lon"
-                type="number"
-                step="any"
-                value={form.lon}
-                onChange={(e) => onChange({ lon: e.target.value })}
-                className="h-9 text-xs"
-              />
+          )}
+
+          {isAreaMode && (
+            <div className="space-y-1.5 rounded-[var(--radius-control)] bg-[var(--color-fill-1)] p-3 text-xs">
+              {areaLoading ? (
+                <p className="flex items-center gap-1.5 text-muted-foreground">
+                  <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" /> Mapping boundary &
+                  planning every corner…
+                </p>
+              ) : areaError ? (
+                <p className="text-[var(--text-error)]">{areaError}</p>
+              ) : areaPlan ? (
+                <>
+                  <div className="font-medium tabular-nums">
+                    {areaPlan.tooMany
+                      ? `${areaPlan.chunkCount.toLocaleString()} zones needed (too large)`
+                      : `${areaPlan.chunkCount} zone${areaPlan.chunkCount === 1 ? "" : "s"} covering ${Math.round(areaPlan.areaKm2).toLocaleString()} km²`}
+                  </div>
+                  <div className="tabular-nums text-muted-foreground">
+                    Each zone uses {(areaPlan.radiusM / 1000).toFixed(1)} km radius · ~
+                    {areaPlan.estimatedMinutes >= 60
+                      ? `${(areaPlan.estimatedMinutes / 60).toFixed(1)} hrs`
+                      : `${areaPlan.estimatedMinutes} mins`}{" "}
+                    estimated
+                  </div>
+                  {areaPlan.warnings.map((w) => (
+                    <p key={w} className="text-[var(--text-warning)]">
+                      {w}
+                    </p>
+                  ))}
+                </>
+              ) : (
+                <p className="text-muted-foreground">
+                  {coverageMode === "state"
+                    ? "Select a state above to map every corner."
+                    : "Choose or enter a city above to map its full boundary."}
+                </p>
+              )}
             </div>
-          </div>
-          <div className="space-y-2">
-            <div className="flex items-baseline justify-between">
-              <FieldLabel>Radius</FieldLabel>
-              <span className="num text-sm font-semibold">{radiusLabel}</span>
-            </div>
-            <Slider
-              min={500}
-              max={50000}
-              step={500}
-              value={[form.radius]}
-              onValueChange={([v]) => onChange({ radius: v })}
-              aria-label="Radius"
-            />
-            {form.radius >= 20000 && (
-              <Hint tone="warn">
-                A city-wide radius: use the Deep strategy and raise the max job time to 30 to 60
-                minutes. A job that runs out of time pauses and resumes later.
-              </Hint>
-            )}
-          </div>
-          <div className="space-y-1.5">
-            <FieldLabel htmlFor="zoom">Zoom level, 0 to 21</FieldLabel>
-            <Input
-              id="zoom"
-              type="number"
-              min={0}
-              max={21}
-              value={form.zoom}
-              onChange={(e) => onChange({ zoom: parseInt(e.target.value) || 0 })}
-              className="h-9 text-xs"
-            />
-          </div>
+          )}
+
+          {!isAreaMode && (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <FieldLabel htmlFor="lat">Latitude</FieldLabel>
+                  <Input
+                    id="lat"
+                    type="number"
+                    step="any"
+                    value={form.lat}
+                    onChange={(e) => onChange({ lat: e.target.value })}
+                    className="h-9 text-xs"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <FieldLabel htmlFor="lon">Longitude</FieldLabel>
+                  <Input
+                    id="lon"
+                    type="number"
+                    step="any"
+                    value={form.lon}
+                    onChange={(e) => onChange({ lon: e.target.value })}
+                    className="h-9 text-xs"
+                  />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <div className="flex items-baseline justify-between">
+                  <FieldLabel>Radius</FieldLabel>
+                  <span className="num text-sm font-semibold">{radiusLabel}</span>
+                </div>
+                <Slider
+                  min={500}
+                  max={50000}
+                  step={500}
+                  value={[form.radius]}
+                  onValueChange={([v]) => onChange({ radius: v })}
+                  aria-label="Radius"
+                />
+                {form.radius >= 20000 && (
+                  <Hint tone="warn">
+                    For whole cities or states, switch Coverage mode above to City or Whole state
+                    instead of one big radius.
+                  </Hint>
+                )}
+              </div>
+              <div className="space-y-1.5">
+                <FieldLabel htmlFor="zoom">Zoom level, 0 to 21</FieldLabel>
+                <Input
+                  id="zoom"
+                  type="number"
+                  min={0}
+                  max={21}
+                  value={form.zoom}
+                  onChange={(e) => onChange({ zoom: parseInt(e.target.value) || 0 })}
+                  className="h-9 text-xs"
+                />
+              </div>
+            </>
+          )}
         </Section>
 
         <Section step={3} title="Options" defaultOpen={false}>
@@ -558,6 +788,14 @@ export function ScrapeConfigPanel({
         {/* Wraps rather than clips: the panel narrows with the window and a
             six-figure estimate does not fit two columns at that width. */}
         <dl className="mb-3 flex flex-wrap items-start gap-x-6 gap-y-2">
+          {isAreaMode && areaPlan && (
+            <div className="min-w-0">
+              <dt className="text-xs font-medium text-board-muted">Zones</dt>
+              <dd className="num text-[1.4rem] font-semibold leading-tight tracking-[-0.02em] whitespace-nowrap text-board-ink">
+                {areaPlan.chunkCount.toLocaleString()}
+              </dd>
+            </div>
+          )}
           <div className="min-w-0">
             <dt className="text-xs font-medium text-board-muted">Tile searches</dt>
             <dd className="num text-[1.4rem] font-semibold leading-tight tracking-[-0.02em] whitespace-nowrap text-board-ink">
@@ -575,7 +813,7 @@ export function ScrapeConfigPanel({
           type="submit"
           size="lg"
           className="w-full bg-[var(--color-accent)] text-[var(--color-accent-ink)]"
-          disabled={starting || running}
+          disabled={starting || running || areaSubmitBlocked}
         >
           {running ? (
             <>
@@ -590,7 +828,7 @@ export function ScrapeConfigPanel({
           ) : (
             <>
               <Play />
-              Start scan
+              {isAreaMode ? "Start full-area scan" : "Start scan"}
             </>
           )}
         </Button>

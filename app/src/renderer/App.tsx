@@ -10,6 +10,7 @@ import { SettingsView } from "@/views/settings-view";
 
 function Shell() {
   const [view, setView] = useState<View>("dashboard");
+  const [selectedCampaignId, setSelectedCampaignId] = useState<string | null>(null);
   const isMac = useMemo(() => /Mac|iP(hone|ad|od)/.test(navigator.platform), []);
 
   // Flag the platform so CSS can compensate for macOS traffic lights.
@@ -22,8 +23,18 @@ function Shell() {
       <AppSidebar active={view} onNavigate={setView} />
       <main className="min-w-0 flex-1 overflow-hidden">
         {view === "dashboard" && <DashboardView onNavigate={setView} />}
-        {view === "map" && <MapView onNavigate={setView} />}
-        {view === "campaigns" && <CampaignsView />}
+        {view === "map" && (
+          <MapView
+            onNavigate={setView}
+            onOpenCampaign={(id) => {
+              setSelectedCampaignId(id);
+              setView("campaigns");
+            }}
+          />
+        )}
+        {view === "campaigns" && (
+          <CampaignsView selectedId={selectedCampaignId} onSelectCampaign={setSelectedCampaignId} />
+        )}
         {view === "jobs" && <JobsView onNavigate={setView} />}
         {view === "settings" && <SettingsView />}
       </main>

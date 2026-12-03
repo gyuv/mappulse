@@ -17,7 +17,7 @@ import { JobIdSchema } from "./schemas";
 import { buildJob } from "./jobs-service";
 import { CampaignService } from "./campaign-service";
 import { fileStem, writeCampaignCsv } from "./campaign-export";
-import { searchBoundaries } from "./geo-search";
+import { listCitiesInState, searchBoundaries } from "./geo-search";
 import { AreaCampaignStartSchema, CampaignStartSchema, GroupJobsSchema } from "./schemas";
 import { CampaignStore } from "./store/campaigns";
 import { SATURATION_MIN_IN_TILE } from "./scraper/grid-scan";
@@ -330,7 +330,14 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
     if (!parsed.success) throw new Error(parsed.error.issues.map((i) => i.message).join("; "));
     return campaigns.create(parsed.data);
   });
-  ipcMain.handle("campaign:boundary", (_e, query: string) => searchBoundaries(String(query)));
+  ipcMain.handle(
+    "campaign:boundary",
+    (_e, query: string, opts?: { countryCode?: string; allowBboxFallback?: boolean }) =>
+      searchBoundaries(String(query), fetch, opts)
+  );
+  ipcMain.handle("geo:cities", (_e, countryName: string, stateName: string) =>
+    listCitiesInState(String(countryName), String(stateName))
+  );
   ipcMain.handle(
     "campaign:plan",
     (_e, area: unknown, opts?: { strategy?: string; targetTiles?: number }) =>

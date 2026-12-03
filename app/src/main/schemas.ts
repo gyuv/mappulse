@@ -65,7 +65,7 @@ export const CampaignStartSchema = z.object({
       })
     )
     .min(1, "A campaign needs at least one chunk")
-    .max(200, "A campaign can have at most 200 chunks"),
+    .max(2000, "A campaign can have at most 2000 chunks"),
 });
 
 export type CampaignStartInput = z.infer<typeof CampaignStartSchema>;
@@ -76,7 +76,7 @@ export const AreaCampaignStartSchema = z.object({
   /** GeoJSON outline; checked in depth by parseArea. */
   area: z.unknown().refine((v) => v !== undefined && v !== null, "Choose an area first"),
   strategy: z.enum(["quick", "standard", "detailed", "deep"]).default("standard"),
-  targetTiles: z.number().int().min(20).max(1500).optional(),
+  targetTiles: z.number().int().min(20).max(1800).optional(),
   lang: z.string().min(2).max(10).default("en"),
   email: z.boolean().default(true),
   max_minutes: z

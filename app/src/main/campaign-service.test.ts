@@ -314,7 +314,7 @@ describe("CampaignService.planArea and createFromArea", () => {
         area: square(40, 20, 50, 30),
         targetTiles: 300,
       })
-    ).toThrow(/chunks, more than the 200 allowed/);
+    ).toThrow(/chunks, more than the 2000 allowed/);
     expect(app.log).toEqual([]);
   });
 

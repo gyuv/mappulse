@@ -150,7 +150,7 @@ export interface CampaignCoverage {
 /** Outline simplification for planning and storage (km). Borders stay within about 100 m. */
 const OUTLINE_TOLERANCE_KM = 0.1;
 
-export const MAX_CHUNKS = 200;
+export const MAX_CHUNKS = 2000;
 /** Most jobs one campaign may group by hand. */
 export const MAX_GROUPED_JOBS = 500;
 export const MAX_RADIUS_M = 50_000;

@@ -32,6 +32,7 @@
     "better-sqlite3": "^12.10.1",
     "camoufox-js": "^0.13.0",
     "cheerio": "^1.0.0",
+    "country-region-data": "^4.1.0",
     "electron-log": "^5.4.4",
     "electron-updater": "^6.8.9",
     "impit": "^0.14.9",

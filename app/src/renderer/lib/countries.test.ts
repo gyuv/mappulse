@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COUNTRIES, findCountryByCode } from "./countries";
+import { COUNTRIES, findCountryByCode, getStatesForCountry } from "./countries";
 
 describe("COUNTRIES", () => {
   it("contains unique ISO codes and valid coordinates", () => {
@@ -23,5 +23,15 @@ describe("COUNTRIES", () => {
     expect(findCountryByCode("IN")?.name).toBe("India");
     expect(findCountryByCode("US")?.name).toBe("United States");
     expect(findCountryByCode("ZZ")).toBeUndefined();
+  });
+
+  it("lists states for countries like India and United States", () => {
+    const inStates = getStatesForCountry("IN");
+    expect(inStates.length).toBeGreaterThan(25);
+    expect(inStates.some((s) => s.name === "Tamil Nadu")).toBe(true);
+    const usStates = getStatesForCountry("US");
+    expect(usStates.length).toBeGreaterThan(45);
+    expect(usStates.some((s) => s.name === "California")).toBe(true);
+    expect(getStatesForCountry("ZZ")).toEqual([]);
   });
 });

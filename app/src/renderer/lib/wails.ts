@@ -21,6 +21,7 @@ import type {
   ResultsTable,
   ReviewStats,
   ScrapeRequest,
+  SearchBoundaryOptions,
   SelectorStat,
   TileRow,
 } from "../../preload/api-types";
@@ -52,6 +53,7 @@ export type {
   ResultsTable,
   ReviewStats,
   ScrapeRequest,
+  SearchBoundaryOptions,
   SelectorStat,
   TileRow,
 } from "../../preload/api-types";
@@ -90,8 +92,10 @@ export const api = {
   groupJobs: (jobIds: string[], name: string): Promise<{ campaignId: string; count: number }> =>
     callApi((a) => a.groupJobs(jobIds, name)),
   ungroupCampaign: (id: string): Promise<number> => callApi((a) => a.ungroupCampaign(id)),
-  searchBoundary: (query: string): Promise<BoundaryCandidate[]> =>
-    callApi((a) => a.searchBoundary(query)),
+  searchBoundary: (query: string, opts?: SearchBoundaryOptions): Promise<BoundaryCandidate[]> =>
+    callApi((a) => a.searchBoundary(query, opts)),
+  listCities: (countryName: string, stateName: string): Promise<string[]> =>
+    callApi((a) => a.listCities(countryName, stateName)),
   planCampaign: (
     area: unknown,
     opts?: { strategy?: string; targetTiles?: number }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { searchBoundaries } from "./geo-search";
+import { listCitiesInState, searchBoundaries } from "./geo-search";
 
 const square = {
   type: "Polygon",
@@ -103,5 +103,44 @@ describe("searchBoundaries", () => {
   it("explains a failed lookup", async () => {
     await expect(searchBoundaries("Riyadh", fakeFetch([], false, 503))).rejects.toThrow(/HTTP 503/);
     await expect(searchBoundaries("Riyadh", fakeFetch({ nope: 1 }))).rejects.toThrow(/unexpected/);
+  });
+
+  it("passes countrycodes and falls back to boundingbox when enabled", async () => {
+    calls.length = 0;
+    const out = await searchBoundaries(
+      "Small Town",
+      fakeFetch([
+        {
+          display_name: "Small Town, Tamil Nadu, India",
+          class: "place",
+          type: "town",
+          geojson: { type: "Point", coordinates: [78.1, 11.1] },
+          boundingbox: ["11.09", "11.11", "78.09", "78.11"],
+        },
+      ]),
+      { countryCode: "IN", allowBboxFallback: true }
+    );
+    expect(calls[0]).toContain("countrycodes=in");
+    expect(out).toHaveLength(1);
+    expect(out[0]!.geojson.type).toBe("MultiPolygon");
+    expect(out[0]!.areaKm2).toBeGreaterThan(0);
+  });
+});
+
+describe("listCitiesInState", () => {
+  it("returns sorted unique cities from the endpoint and falls back to [] on error", async () => {
+    const okFetch = (async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ error: false, data: ["Madurai", "Chennai", "Madurai"] }),
+    })) as Parameters<typeof listCitiesInState>[2];
+    expect(await listCitiesInState("India", "Tamil Nadu", okFetch)).toEqual(["Chennai", "Madurai"]);
+
+    const failFetch = (async () => ({
+      ok: false,
+      status: 500,
+      json: async () => ({}),
+    })) as Parameters<typeof listCitiesInState>[2];
+    expect(await listCitiesInState("India", "UnknownState", failFetch)).toEqual([]);
   });
 });

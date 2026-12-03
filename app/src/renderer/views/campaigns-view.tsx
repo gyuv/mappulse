@@ -142,7 +142,12 @@ function StateCounts({ jobs }: { jobs: CampaignSummary["jobs"] }) {
   );
 }
 
-export function CampaignsView() {
+interface CampaignsViewProps {
+  selectedId?: string | null;
+  onSelectCampaign?: (id: string | null) => void;
+}
+
+export function CampaignsView({ selectedId, onSelectCampaign }: CampaignsViewProps = {}) {
   const queryClient = useQueryClient();
 
   // ── New campaign form ──
@@ -160,7 +165,12 @@ export function CampaignsView() {
   const [starting, setStarting] = useState(false);
 
   // ── A running campaign, shown on the map ──
-  const [selected, setSelected] = useState<string | null>(null);
+  const [localSelected, setLocalSelected] = useState<string | null>(selectedId ?? null);
+  const selected = selectedId !== undefined ? selectedId : localSelected;
+  const setSelected = (id: string | null) => {
+    setLocalSelected(id);
+    onSelectCampaign?.(id);
+  };
   const [busy, setBusy] = useState(false);
 
   const area: unknown =

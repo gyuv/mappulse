@@ -1,9 +1,16 @@
+import { allCountries } from "country-region-data";
+
 export interface CountryOption {
   code: string;
   name: string;
   lat: number;
   lon: number;
   mapZoom: number;
+}
+
+export interface StateOption {
+  code: string;
+  name: string;
 }
 
 /**
@@ -190,4 +197,17 @@ export const COUNTRIES: CountryOption[] = [
 
 export function findCountryByCode(code: string): CountryOption | undefined {
   return COUNTRIES.find((c) => c.code === code);
+}
+
+const REGION_MAP = new Map<string, StateOption[]>(
+  allCountries.map(([, code, regions]) => [
+    code.toUpperCase(),
+    regions
+      .map(([name, regionCode]) => ({ code: regionCode || name, name }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  ])
+);
+
+export function getStatesForCountry(countryCode: string): StateOption[] {
+  return REGION_MAP.get(countryCode.toUpperCase()) ?? [];
 }
