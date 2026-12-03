@@ -19,6 +19,7 @@ import {
 import { useExportJob, useJobs, useStartScrape } from "@/hooks/use-jobs";
 import { trackJob, useLiveScan } from "@/lib/live-scan";
 import { api } from "@/lib/wails";
+import { findCountryByCode } from "@/lib/countries";
 import { formFromJob } from "@/lib/job-form";
 import { useMapPalette } from "@/lib/map-palette";
 import type { View } from "@/lib/navigation";
@@ -55,6 +56,7 @@ interface MapViewProps {
 
 export function MapView(_props: MapViewProps) {
   const [form, setForm] = useState<ScrapeFormState>(DEFAULT_FORM);
+  const [country, setCountry] = useState<string>("AE");
   const [showGrid, setShowGrid] = useState(true);
 
   // Start new scans with the default request method from Settings → Plugins,
@@ -88,6 +90,7 @@ export function MapView(_props: MapViewProps) {
   useEffect(() => {
     if (!live.jobId || !live.config || formFilledFor.current === live.jobId) return;
     formFilledFor.current = live.jobId;
+    setCountry("custom");
     setForm((f) => ({ ...f, ...formFromJob({ name: live.jobName, data: live.config }) }));
   }, [live.jobId, live.jobName, live.config]);
   const palette = useMapPalette();
@@ -137,7 +140,22 @@ export function MapView(_props: MapViewProps) {
     [lat, lon, form.radius, form.zoom]
   );
 
-  const patch = useCallback((p: Partial<ScrapeFormState>) => setForm((f) => ({ ...f, ...p })), []);
+  const patch = useCallback((p: Partial<ScrapeFormState>) => {
+    if ("lat" in p || "lon" in p) setCountry("custom");
+    setForm((f) => ({ ...f, ...p }));
+  }, []);
+
+  const handleSelectCountry = useCallback((code: string) => {
+    const selected = findCountryByCode(code);
+    if (!selected) return;
+    setCountry(selected.code);
+    setForm((f) => ({
+      ...f,
+      lat: selected.lat.toFixed(4),
+      lon: selected.lon.toFixed(4),
+    }));
+    mapRef.current?.setView([selected.lat, selected.lon], selected.mapZoom);
+  }, []);
 
   const setCenter = useCallback(
     (newLat: number, newLon: number, pan = true) => {
@@ -221,6 +239,8 @@ export function MapView(_props: MapViewProps) {
       {/* Route column: the scan's settings, docked */}
       <ScrapeConfigPanel
         form={form}
+        country={country}
+        onSelectCountry={handleSelectCountry}
         onChange={patch}
         onSubmit={handleStart}
         starting={startScrape.isPending}

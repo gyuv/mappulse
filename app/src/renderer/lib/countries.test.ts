@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+import { COUNTRIES, findCountryByCode } from "./countries";
+
+describe("COUNTRIES", () => {
+  it("contains unique ISO codes and valid coordinates", () => {
+    const codes = new Set<string>();
+    for (const c of COUNTRIES) {
+      expect(c.code).toMatch(/^[A-Z]{2}$/);
+      expect(codes.has(c.code)).toBe(false);
+      codes.add(c.code);
+      expect(c.name.trim().length).toBeGreaterThan(1);
+      expect(c.lat).toBeGreaterThanOrEqual(-90);
+      expect(c.lat).toBeLessThanOrEqual(90);
+      expect(c.lon).toBeGreaterThanOrEqual(-180);
+      expect(c.lon).toBeLessThanOrEqual(180);
+      expect(c.mapZoom).toBeGreaterThanOrEqual(3);
+      expect(c.mapZoom).toBeLessThanOrEqual(15);
+    }
+  });
+
+  it("finds countries by code including UAE and India", () => {
+    expect(findCountryByCode("AE")?.name).toBe("United Arab Emirates");
+    expect(findCountryByCode("IN")?.name).toBe("India");
+    expect(findCountryByCode("US")?.name).toBe("United States");
+    expect(findCountryByCode("ZZ")).toBeUndefined();
+  });
+});

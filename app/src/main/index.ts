@@ -9,6 +9,19 @@ import { initAutoUpdater } from "./updater";
 
 const log = moduleLogger("main");
 
+// Intel Macs running newer macOS (including OpenCore Legacy Patcher on legacy
+// Intel HD GPUs) frequently hit ANGLE/EGL driver errors in Electron 33 that leave
+// the hardware-composited BrowserWindow solid white. Software compositing avoids
+// this cleanly with no impact on scraping (which launches Chrome separately).
+if (
+  (process.platform === "darwin" &&
+    process.arch === "x64" &&
+    process.env.MAPPULSE_HW_ACCEL !== "1") ||
+  process.env.MAPPULSE_DISABLE_GPU === "1"
+) {
+  app.disableHardwareAcceleration();
+}
+
 let mainWindow: BrowserWindow | null = null;
 
 /**
@@ -38,6 +51,8 @@ function createWindow(): void {
     minWidth: 900,
     minHeight: 600,
     title: "MapPulse",
+    backgroundColor: "#f2f2f7",
+    show: false,
     webPreferences: {
       preload: path.join(__dirname, "../preload/index.js"),
       contextIsolation: true,
@@ -46,6 +61,26 @@ function createWindow(): void {
       webSecurity: true,
       allowRunningInsecureContent: false,
     },
+  });
+
+  const showTimer = setTimeout(() => {
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
+      mainWindow.show();
+    }
+  }, 2000);
+  mainWindow.once("ready-to-show", () => {
+    clearTimeout(showTimer);
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.show();
+  });
+
+  mainWindow.webContents.on("did-fail-load", (_e, code, desc, url) => {
+    log.error(`Renderer failed to load (${code}): ${desc} [${url}]`);
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
+      mainWindow.show();
+    }
+  });
+  mainWindow.webContents.on("render-process-gone", (_e, details) => {
+    log.error(`Renderer process gone: ${details.reason} (exitCode=${details.exitCode})`);
   });
 
   // Content Security Policy
@@ -65,8 +100,9 @@ function createWindow(): void {
     return { action: "deny" };
   });
 
-  // Load the app
-  if (process.env.NODE_ENV === "development" || !app.isPackaged) {
+  // Load the app: packaged builds must always load the bundled renderer even if
+  // NODE_ENV=development happens to be set in the user's environment.
+  if (!app.isPackaged) {
     void mainWindow.loadURL("http://localhost:5173");
     mainWindow.webContents.openDevTools({ mode: "detach" });
   } else {
@@ -74,6 +110,7 @@ function createWindow(): void {
   }
 
   mainWindow.on("closed", () => {
+    clearTimeout(showTimer);
     mainWindow = null;
   });
 }

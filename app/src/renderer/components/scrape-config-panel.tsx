@@ -17,6 +17,7 @@ import {
 import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
 import { LANGUAGES } from "@/lib/languages";
+import { COUNTRIES } from "@/lib/countries";
 import { cn } from "@/lib/utils";
 
 export interface ScrapeFormState {
@@ -117,6 +118,8 @@ const STRATEGY_OPTIONS: {
 
 interface ScrapeConfigPanelProps {
   form: ScrapeFormState;
+  country?: string;
+  onSelectCountry?: (code: string) => void;
   onChange: (patch: Partial<ScrapeFormState>) => void;
   onSubmit: () => void;
   starting: boolean;
@@ -179,6 +182,8 @@ function FieldLabel(props: React.ComponentProps<typeof Label>) {
 
 export function ScrapeConfigPanel({
   form,
+  country = "custom",
+  onSelectCountry,
   onChange,
   onSubmit,
   starting,
@@ -298,6 +303,32 @@ export function ScrapeConfigPanel({
         </Section>
 
         <Section step={2} title="Where">
+          {onSelectCountry && (
+            <div className="space-y-1.5">
+              <FieldLabel>Country</FieldLabel>
+              <Select value={country} onValueChange={onSelectCountry}>
+                <SelectTrigger className="h-9 text-xs" aria-label="Country">
+                  <SelectValue placeholder="Select a country" />
+                </SelectTrigger>
+                <SelectContent className="max-h-64">
+                  {country === "custom" && (
+                    <SelectItem value="custom" className="text-xs">
+                      Custom location (map / coordinates)
+                    </SelectItem>
+                  )}
+                  {COUNTRIES.map((c) => (
+                    <SelectItem key={c.code} value={c.code} className="text-xs">
+                      {c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Hint>
+                Pick a country to jump the map there, then search a city above the map or click to
+                place the pin.
+              </Hint>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <FieldLabel htmlFor="lat">Latitude</FieldLabel>
