@@ -341,6 +341,7 @@ export function MapView({ onNavigate, onOpenCampaign }: MapViewProps) {
   );
 
   const handleChangeCoverageMode = useCallback((mode: CoverageMode) => {
+    if (mode !== "radius" && mode !== "state" && mode !== "city") return;
     setCoverageMode(mode);
     setBoundaryArea(null);
     setAreaPlan(null);

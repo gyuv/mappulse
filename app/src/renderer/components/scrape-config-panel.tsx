@@ -354,6 +354,7 @@ export function ScrapeConfigPanel({
               <Select
                 value={country}
                 onValueChange={(v) => {
+                  if (!v) return;
                   setCityFilter("");
                   setCustomCityInput("");
                   onSelectCountry(v);
@@ -384,6 +385,7 @@ export function ScrapeConfigPanel({
               <Select
                 value={stateName || "__none__"}
                 onValueChange={(v) => {
+                  if (!v) return;
                   setCityFilter("");
                   setCustomCityInput("");
                   onSelectState(v === "__none__" ? "" : v);
@@ -411,20 +413,30 @@ export function ScrapeConfigPanel({
               <FieldLabel>Coverage mode</FieldLabel>
               <Select
                 value={coverageMode}
-                onValueChange={(v) => onChangeCoverageMode(v as CoverageMode)}
+                onValueChange={(v) => {
+                  if (v === "radius" || v === "state" || v === "city") {
+                    onChangeCoverageMode(v);
+                  }
+                }}
               >
                 <SelectTrigger className="h-9 text-xs" aria-label="Coverage mode">
-                  <SelectValue />
+                  <SelectValue>
+                    {coverageMode === "state"
+                      ? "Whole state (every corner)"
+                      : coverageMode === "city"
+                        ? stateName
+                          ? "City in state (every corner)"
+                          : "City / area (every corner)"
+                        : "Single radius (around pin)"}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="radius" className="text-xs">
                     Single radius (around pin)
                   </SelectItem>
-                  {stateName && (
-                    <SelectItem value="state" className="text-xs">
-                      Whole state (every corner)
-                    </SelectItem>
-                  )}
+                  <SelectItem value="state" disabled={!stateName} className="text-xs">
+                    Whole state (every corner)
+                  </SelectItem>
                   <SelectItem value="city" className="text-xs">
                     {stateName ? "City in state (every corner)" : "City / area (every corner)"}
                   </SelectItem>
@@ -461,15 +473,24 @@ export function ScrapeConfigPanel({
                       )}
                       <Select
                         value={selectedCity || "__none__"}
-                        onValueChange={(v) => v !== "__none__" && onSelectCity(v)}
+                        onValueChange={(v) => {
+                          if (v && v !== "__none__") onSelectCity(v);
+                        }}
                       >
                         <SelectTrigger className="h-9 text-xs" aria-label="City">
-                          <SelectValue placeholder="Choose a city" />
+                          <SelectValue placeholder="Choose a city">
+                            {selectedCity || "Choose a city…"}
+                          </SelectValue>
                         </SelectTrigger>
                         <SelectContent className="max-h-64">
                           <SelectItem value="__none__" className="text-xs">
                             Choose a city…
                           </SelectItem>
+                          {selectedCity && !filteredCities.includes(selectedCity) && (
+                            <SelectItem key={selectedCity} value={selectedCity} className="text-xs">
+                              {selectedCity}
+                            </SelectItem>
+                          )}
                           {filteredCities.map((c) => (
                             <SelectItem key={c} value={c} className="text-xs">
                               {c}
